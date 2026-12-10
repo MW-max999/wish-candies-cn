@@ -38,6 +38,9 @@ const state = {
   completing: false,
   viewer: false,
   link: null,
+  fullLink: null,
+  linkShort: false,
+  makingLink: false,
   linkStamp: null,
   ownPapers: [],
   readIndex: -1,
@@ -876,29 +879,69 @@ function payload() {
   return data;
 }
 
-async function makeLink() {
-  const data = payload();
-  if (data.photo) data.photo = await shrinkPhotoDataUrl(data.photo, 360, 0.7);
-  if (data.papers.length) {
-    // custom papers are shuttled through the link too; re-encode them lighter
-    // and remap the candy keys to the new bytes
-    const remap = {};
-    const papers = [];
-    for (const p of state.ownPapers) {
-      const small = await shrinkPhotoDataUrl(p.data, 560, 0.78);
-      const key = ownKey(small);
-      remap[p.key] = key;
-      papers.push(small);
-    }
-    data.papers = papers;
-    data.candies = data.candies.map((c) => (remap[c.paper] ? { ...c, paper: remap[c.paper] } : c));
+/* Chat apps (WeChat especially) choke on very long links, so try to trade the
+   long #box= URL for a short one. This is best effort: when the service is
+   unreachable the full link is still generated and works everywhere. */
+async function shortenLink(url) {
+  if (url.length < 900) return null;
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch("https://spoo.me/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: "url=" + encodeURIComponent(url),
+      signal: ctl.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const short = typeof data.short_url === "string" ? data.short_url.trim() : "";
+    if (!/^https?:\/\/\S+$/.test(short)) return null;
+    return short.replace(/^http:\/\//i, "https://");
+  } catch {
+    return null;
   }
-  const encoded = await encodePayload(data);
-  const base = location.href.split("#")[0];
-  state.link = `${base}#box=${encoded}`;
-  state.linkStamp = JSON.stringify(payload());
+}
+
+async function makeLink() {
+  state.makingLink = true;
   renderShare();
-  toast("分享链接做好了");
+  try {
+    const data = payload();
+    if (data.photo) data.photo = await shrinkPhotoDataUrl(data.photo, 360, 0.7);
+    if (data.papers.length) {
+      // custom papers are shuttled through the link too; re-encode them lighter
+      // and remap the candy keys to the new bytes
+      const remap = {};
+      const papers = [];
+      for (const p of state.ownPapers) {
+        const small = await shrinkPhotoDataUrl(p.data, 560, 0.78);
+        const key = ownKey(small);
+        remap[p.key] = key;
+        papers.push(small);
+      }
+      data.papers = papers;
+      data.candies = data.candies.map((c) => (remap[c.paper] ? { ...c, paper: remap[c.paper] } : c));
+    }
+    const encoded = await encodePayload(data);
+    const base = location.href.split("#")[0];
+    state.fullLink = `${base}#box=${encoded}`;
+    // don't waste a request on local previews, short links there would be useless
+    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    state.link = (isLocal ? null : await shortenLink(state.fullLink)) || state.fullLink;
+    state.linkShort = state.link !== state.fullLink;
+    state.linkStamp = JSON.stringify(payload());
+  } catch (err) {
+    console.warn(err);
+    state.link = null;
+    state.fullLink = null;
+    state.linkShort = false;
+  } finally {
+    state.makingLink = false;
+  }
+  renderShare();
+  toast(state.link ? (state.linkShort ? "短链接已生成" : "分享链接已生成") : "生成链接失败，请再试一次");
 }
 
 function renderShare() {
@@ -912,6 +955,15 @@ function renderShare() {
   const allDone = incomplete < 0;
   const c = activeCandy();
   wrap.innerHTML = "";
+  if (state.makingLink) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "wc-button wc-make";
+    b.disabled = true;
+    b.textContent = "正在生成短链接…";
+    wrap.appendChild(b);
+    return;
+  }
   if (!allDone) {
     const b = document.createElement("button");
     b.type = "button";
@@ -943,7 +995,7 @@ function renderShare() {
     copy.textContent = "复制";
     copy.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(state.link);
+        await navigator.clipboard.writeText(input.value);
       } catch {
         input.select();
         document.execCommand("copy");
@@ -967,9 +1019,23 @@ function renderShare() {
       send.className = "wc-link";
       send.textContent = "发送";
       send.addEventListener("click", () => {
-        navigator.share({ title: "一盒愿望糖果", text: "我给你做了一盒纸糖果，每一颗里都卷着一个愿望。撕开看看吧。", url: state.link }).catch(() => {});
+        navigator.share({ title: "一盒愿望糖果", text: "我给你做了一盒纸糖果，每一颗里都卷着一个愿望。撕开看看吧。", url: input.value }).catch(() => {});
       });
       actions.appendChild(send);
+    }
+    if (state.linkShort) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "wc-link";
+      toggle.textContent = "查看完整链接";
+      toggle.addEventListener("click", () => {
+        const full = input.value === state.link;
+        input.value = full ? state.fullLink : state.link;
+        open.href = input.value;
+        toggle.textContent = full ? "用短链接" : "查看完整链接";
+        input.focus();
+      });
+      actions.appendChild(toggle);
     }
     if (state.linkStamp !== JSON.stringify(payload())) {
       const remade = document.createElement("button");
@@ -982,9 +1048,11 @@ function renderShare() {
     done.append(url, actions);
     const note = document.createElement("p");
     note.className = "wc-share-note";
-    note.textContent = state.design.photo
-      ? "链接已压缩，会带上愿望、糖纸和盒子的样子；盖子上的照片会稍微小一点。"
-      : "链接已压缩，会带上愿望、糖纸和盒子的样子。";
+    note.textContent = state.linkShort
+      ? "已经换成短链接，微信里可以直接粘贴；打开后会跳回这盒糖果。"
+      : state.design.photo
+        ? "链接已压缩，会带上愿望、糖纸和盒子的样子；盖子上的照片会稍微小一点。"
+        : "链接已压缩，会带上愿望、糖纸和盒子的样子。";
     done.appendChild(note);
     wrap.appendChild(done);
   }

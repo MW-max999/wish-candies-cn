@@ -752,16 +752,23 @@ export class WishScene {
     }
     this.ribbonGroup.visible = true;
 
+    // the bow sits toward the top-left so it leaves the lid photo readable
+    const bx = -S * 0.26;
+    const bz = -S * 0.26;
+
     const strip1 = new THREE.Mesh(new THREE.BoxGeometry(S + 0.42, 0.018, 0.075), mat);
-    strip1.position.set(0, 0.06, 0);
+    strip1.position.set(0, 0.06, bz);
     strip1.castShadow = true;
     this.ribbonGroup.add(strip1);
     const strip2 = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.018, S + 0.42), mat);
-    strip2.position.set(0, 0.061, 0);
+    strip2.position.set(bx, 0.061, 0);
     strip2.castShadow = true;
     this.ribbonGroup.add(strip2);
 
     // bow loops
+    const bow = new THREE.Group();
+    bow.position.set(bx, 0, bz);
+    this.ribbonGroup.add(bow);
     const loop = (sign) => {
       const pts = [
         new THREE.Vector3(0, 0.06, 0),
@@ -773,7 +780,7 @@ export class WishScene {
       const curve = new THREE.CatmullRomCurve3(pts);
       const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.022, 8, false), mat);
       tube.castShadow = true;
-      this.ribbonGroup.add(tube);
+      bow.add(tube);
     };
     loop(1);
     loop(-1);
@@ -781,7 +788,7 @@ export class WishScene {
     knot.position.set(0, 0.075, 0);
     knot.scale.set(1, 0.68, 0.82);
     knot.castShadow = true;
-    this.ribbonGroup.add(knot);
+    bow.add(knot);
 
     // tails lying on the lid
     for (const sign of [-1, 1]) {
@@ -789,7 +796,7 @@ export class WishScene {
       tail.position.set(sign * 0.16, 0.045, 0.32);
       tail.rotation.y = sign * 0.32;
       tail.rotation.z = sign * 0.04;
-      this.ribbonGroup.add(tail);
+      bow.add(tail);
     }
 
     // tag
@@ -807,10 +814,10 @@ export class WishScene {
 
     // string from the bow to the tag
     const pts = [
-      new THREE.Vector3(0.03, 0.05, 0.05),
-      new THREE.Vector3(0.35, 0.04, 0.23),
-      new THREE.Vector3(0.58, 0.04, 0.36),
-      new THREE.Vector3(0.73, 0.04, 0.43),
+      new THREE.Vector3(bx + 0.03, 0.05, bz + 0.05),
+      new THREE.Vector3(-0.08, 0.04, 0.02),
+      new THREE.Vector3(0.34, 0.04, 0.3),
+      new THREE.Vector3(0.5, 0.04, 0.42),
     ];
     const string = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.006, 5, false),
@@ -1280,14 +1287,14 @@ export class WishScene {
 
     // box
     let boxPos = new THREE.Vector3(3.45, 0, -3.35);
-    let boxScale = 1.35;
+    let boxScale = 1.45;
     if (isCraft && idx >= paperIdx) {
       boxPos.set(4.15, 0, -3.0);
-      boxScale = 1.4;
+      boxScale = 1.5;
     }
     if (isBox) {
       boxPos.set(0, 0, 0.2);
-      boxScale = 1.95;
+      boxScale = 2.25;
     }
     this.layout.box = { pos: boxPos, scale: boxScale };
 
