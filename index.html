@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>愿望糖果 · 把愿望包进纸糖果里</title>
+  <meta name="description" content="在纸条上写下愿望，把它卷起来，再用纸亲手做一颗糖果：涂胶、卷起、捏紧、压褶、剪边。把糖果装满一盒送出去，对方会一颗颗撕开，读到你的愿望。">
+  <meta name="theme-color" content="#fcfcfb">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="wc" id="app">
+    <section class="wc-stage-wrap">
+      <div class="wc-scene">
+        <div class="wc-spot" id="spot"></div>
+        <div class="wc-under">
+          <p class="wc-hint" id="hint" aria-live="polite">在纸条上写下愿望</p>
+          <div class="wc-row" id="actions"></div>
+        </div>
+      </div>
+      <div class="wc-stage" id="stage"></div>
+      <div class="wc-vignette" aria-hidden="true"></div>
+      <div class="wc-corner">
+        <a class="wc-badge" href="./" aria-label="愿望糖果首页">
+          <img src="assets/candy.svg" alt="" width="20" height="20">
+          <span class="wc-badge-text">愿望糖果</span>
+        </a>
+        <a class="wc-credit" href="https://www.bubbbly.com/wish-candies" target="_blank" rel="noopener noreferrer">
+          灵感来自 <strong>Ann Nguyen</strong>
+        </a>
+      </div>
+      <button type="button" class="wc-sound" id="soundBtn" aria-pressed="true" aria-label="声音开" title="声音开">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" fill="currentColor"></path>
+          <path class="wc-sound-wave" d="M15.2 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path>
+          <path class="wc-sound-off" d="M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" style="display:none"></path>
+        </svg>
+      </button>
+      <button type="button" class="wc-fold" id="foldBtn" aria-expanded="true" aria-controls="wc-panel" aria-label="收起菜单">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9l6 6 6-6"></path>
+        </svg>
+      </button>
+      <div class="wc-toast" id="toast" role="status" aria-live="polite"></div>
+    </section>
+
+    <aside id="wc-panel" class="wc-panel">
+      <header class="wc-head">
+        <h1>愿望糖果</h1>
+        <p>写下愿望，卷起来，用纸亲手做一颗糖果：涂胶、卷起、捏紧、压褶、剪边。把糖果装满一盒送出去：对方会一颗颗撕开，读到你的愿望。</p>
+      </header>
+
+      <section class="wc-section wc-list" id="candyList" hidden>
+        <h2>你的糖果<span class="wc-pick" id="candyCount"></span></h2>
+        <div class="wc-sweets" id="sweets" role="tablist" aria-label="盒子里的糖果"></div>
+        <button type="button" class="wc-add" id="addAnotherTop">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+          再加一颗糖果
+        </button>
+      </section>
+
+      <section class="wc-section wc-making" id="makingSection">
+        <h2>
+          <span class="wc-n">1</span>
+          <span id="makeTitle">制作糖果</span>
+          <span class="wc-pick" id="stepCounter">第 1 步，共 10 步</span>
+        </h2>
+        <p class="wc-note wc-made" id="madeNote" hidden>已经做好了。想改的话，回到某一步，从那里重新做一遍。</p>
+        <ol class="wc-steps" id="steps"></ol>
+        <button type="button" class="wc-link wc-finish" id="finishForMe" hidden>帮我做完</button>
+        <div class="wc-more" id="addMore">
+          <button type="button" class="wc-add" id="addAnother">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+            再加一颗糖果
+          </button>
+          <p class="wc-note">每个愿望都有自己的一颗糖果，它们会一起装进盒子里：最多 12 颗。</p>
+        </div>
+      </section>
+
+      <section class="wc-section" id="boxSection">
+        <h2>
+          <span class="wc-n">2</span>
+          盒子
+          <span class="wc-pick" id="lidName">泡泡糖粉</span>
+        </h2>
+        <div class="wc-papers" id="lidSwatches" role="radiogroup" aria-label="盒子的颜色"></div>
+        <div class="wc-photo">
+          <input type="file" id="photoInput" accept="image/*" hidden>
+          <input type="file" id="paperInput" accept="image/*" hidden>
+          <div id="photoControl"></div>
+        </div>
+        <p class="wc-sub">糖果躺在什么上面</p>
+        <div class="wc-chips" id="fillerChips" role="radiogroup" aria-label="糖果躺在什么上面"></div>
+      </section>
+
+      <section class="wc-section" id="bowSection">
+        <h2>
+          <span class="wc-n">3</span>
+          蝴蝶结
+          <span class="wc-pick" id="ribbonName">奶油缎带</span>
+        </h2>
+        <div class="wc-ribbons" id="ribbonSwatches" role="radiogroup" aria-label="蝴蝶结缎带"></div>
+        <p class="wc-sub" id="tagLabel">系在吊牌上</p>
+        <div class="wc-two">
+          <label class="wc-field">
+            <span>给</span>
+            <input type="text" id="toInput" maxlength="24" placeholder="对方的名字" autocomplete="off">
+          </label>
+          <label class="wc-field">
+            <span>来自</span>
+            <input type="text" id="fromInput" maxlength="24" placeholder="你的名字" autocomplete="off">
+          </label>
+        </div>
+        <p class="wc-note" id="designNote"></p>
+      </section>
+
+      <section class="wc-section wc-viewer" id="viewerSection" hidden>
+        <h2><span class="wc-n">♡</span>给你的一盒愿望糖果</h2>
+        <p class="wc-note" id="viewerText">有人亲手做了一盒纸糖果，每一颗里都卷着一个愿望。打开盒盖，再一颗颗撕开吧。</p>
+        <p class="wc-note" id="viewerNames"></p>
+        <div class="wc-actions" style="margin-top:12px">
+          <button type="button" class="wc-button" id="viewerOpen">打开盒盖</button>
+          <a class="wc-link" href="./" id="viewerMake">自己做一盒</a>
+        </div>
+      </section>
+
+      <footer class="wc-share" id="shareBar">
+        <div id="shareContent"></div>
+      </footer>
+    </aside>
+
+    <div class="wc-read" id="readOverlay" hidden>
+      <div class="wc-read-card" role="dialog" aria-modal="true" aria-label="读一读这颗糖果里的愿望">
+        <button type="button" class="wc-read-close" id="readClose" aria-label="关掉">×</button>
+        <div class="wc-read-stage" id="readStage">
+          <div class="wc-read-candy" id="readCandy" aria-hidden="true">
+            <div class="wc-read-half left" id="readHalfL"></div>
+            <div class="wc-read-half right" id="readHalfR"></div>
+            <span class="wc-read-sticker" id="readSticker"></span>
+          </div>
+          <div class="wc-read-paper" id="readPaper">
+            <p id="readWish"></p>
+            <span id="readFrom"></span>
+          </div>
+          <div class="wc-read-shreds" id="readShreds" aria-hidden="true"></div>
+        </div>
+        <p class="wc-read-hint" id="readHint">把两端往外拉，撕开糖果</p>
+        <div class="wc-read-actions">
+          <button type="button" class="wc-go" id="tearBtn">帮我撕开</button>
+          <button type="button" class="wc-quiet" id="rewrapBtn" hidden>重新包好</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

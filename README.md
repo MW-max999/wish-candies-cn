@@ -1,0 +1,74 @@
+# 愿望糖果 · Wish Candies（中文重制版）
+
+把愿望写在纸条上，卷起来，再用纸亲手做一颗糖果：涂胶、卷起、捏紧、压褶、剪边、贴上贴纸。把一颗颗糖果装进盒子，系上蝴蝶结送给对方；对方打开盒子、撕开糖纸，就能读到你的愿望。
+
+这是一个对 [Wish Candies](https://www.bubbbly.com/wish-candies)（作者 **Ann Nguyen**）的**非官方中文重制版**，使用原生 HTML/CSS/JavaScript 与 Three.js 实现，无需后端，可直接部署为静态网站。
+
+![预览](docs/preview.png)
+
+## 功能
+
+- **完整的 10 步手工流程**：写愿望 → 卷纸条 → 挑糖纸 → 涂胶水 → 卷成糖果 → 捏紧两端 → 压出褶边 → 剪出花边 → 贴上贴纸 → 放进盒子。每一步都有可拖拽的手势、提示与自动完成按钮。
+- **真实 3D 桌面**：纸张、糖果、盒子、胶水、压褶器、剪刀均为 Three.js 实时渲染，带柔和光影与接触阴影。
+- **16 种糖纸**：条纹、格子、小兔、纯色等，全部来自原版素材。
+- **8 种贴纸、4 种填充碎纸、8 种缎带**，以及盒盖颜色自定义。
+- **最多 12 颗糖果**，每颗糖果可以有独立的愿望、糖纸与贴纸。
+- **照片与自定义糖纸**：可以把自己的照片放在盒盖上，也可以上传图片作为糖纸（图片只在浏览器本地处理，不会上传）。
+- **分享链接**：所有设计、愿望与自定义图片都编码在 URL hash 中，复制链接即可分享；打开链接会进入只读查看模式。
+- **开盒 / 合盖 / 撕糖纸**：查看模式支持点击开盒、点糖果读愿望、拖动或点击撕开糖纸。
+- **声音与响应式布局**：Web Audio 合成纸张、剪刀、盒盖等音效，可随时静音；桌面与手机布局自适应。
+
+## 本地运行
+
+由于浏览器对 WebGL 贴图有同源限制，请通过 HTTP 打开，不要直接双击 `index.html`。
+
+任选一种静态服务器：
+
+```bash
+# Python 3
+python -m http.server 8123
+
+# 或者 Node.js
+npx serve .
+```
+
+然后访问 <http://localhost:8123/>。
+
+## 技术说明
+
+- 纯静态站点，无构建步骤、无外部运行时依赖。
+- [Three.js](https://threejs.org/) r160（`assets/vendor/three.module.min.js`，MIT License）。
+- Canvas 动态生成纸条文字、贴纸、盒盖照片与缎带吊牌纹理。
+- Web Audio API 实时合成音效。
+- 分享状态使用 Base64URL 编码在 `location.hash` 中，不依赖服务器。
+- 中文字体：Google Fonts 的 **Ma Shan Zheng**（SIL Open Font License 1.1），已本地打包。
+
+## 目录结构
+
+```
+.
+├── index.html            # 页面结构
+├── styles.css            # 布局与视觉样式
+├── js/
+│   ├── app.js            # UI 状态机、步骤、分享、查看模式、上传
+│   ├── scene.js          # Three.js 场景、糖果/盒子/桌面、布局与动画
+│   ├── data.js           # 糖纸、贴纸、填充、缎带、步骤数据
+│   ├── stickers.js       # Canvas 绘制的贴纸纹理
+│   └── audio.js          # Web Audio 音效
+├── assets/
+│   ├── papers/           # 16 种糖纸纹理与缩略图
+│   ├── table.webp        # 桌面木纹
+│   ├── paper-grain.webp  # 纸张颗粒
+│   ├── vendor/           # Three.js 与中文字体
+│   ├── candy.svg
+│   └── favicon.svg
+└── docs/preview.png
+```
+
+## 来源与致谢
+
+- 原版创意、交互与视觉：**Ann Nguyen** — <https://www.bubbbly.com/wish-candies>
+- 糖纸纹理、桌面木纹、纸张颗粒等视觉素材取自原版页面，仅用于本次学习与致敬性质的重制。
+- Three.js 采用 MIT License；Ma Shan Zheng 字体采用 SIL Open Font License 1.1。
+
+本项目与 Ann Nguyen 及原版站点无隶属关系。原版名称、素材与相关权利归原作者所有；如需商用或再分发素材，请先获得原作者许可。
