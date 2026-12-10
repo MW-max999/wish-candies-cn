@@ -171,8 +171,6 @@ html, body { background: #fff; }
 }
 .wc-badge img { width: 22px; height: 22px; border-radius: 6px; }
 .wc-badge-text { color: #b03a62; }
-.wc-corner .wc-credit { font-size: 12px; color: rgba(17,17,20,.5); }
-.wc-credit strong { font-weight: 400; }
 .wc-sound {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));

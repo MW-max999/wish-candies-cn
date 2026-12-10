@@ -2,7 +2,7 @@
 
 把愿望写在纸条上，卷起来，再用纸亲手做一颗糖果：涂胶、卷起、捏紧、压褶、剪边、贴上贴纸。把一颗颗糖果装进盒子，系上蝴蝶结送给对方；对方打开盒子、撕开糖纸，就能读到你的愿望。
 
-这是一个对 [Wish Candies](https://www.bubbbly.com/wish-candies)（作者 **Ann Nguyen**）的**非官方中文重制版**，使用原生 HTML/CSS/JavaScript 与 Three.js 实现，无需后端，可直接部署为静态网站。
+这是一个对 [Wish Candies](https://www.bubbbly.com/wish-candies) 的**非官方中文重制版**，使用原生 HTML/CSS/JavaScript 与 Three.js 实现，无需后端，可直接部署为静态网站。
 
 **在线体验**：<https://mw-max999.github.io/wish-candies-cn/>
 
@@ -69,8 +69,8 @@ npx serve .
 
 ## 来源与致谢
 
-- 原版创意、交互与视觉：**Ann Nguyen** — <https://www.bubbbly.com/wish-candies>
+- 原版创意、交互与视觉：<https://www.bubbbly.com/wish-candies>
 - 糖纸纹理、桌面木纹、纸张颗粒等视觉素材取自原版页面，仅用于本次学习与致敬性质的重制。
 - Three.js 采用 MIT License；Ma Shan Zheng 字体采用 SIL Open Font License 1.1。
 
-本项目与 Ann Nguyen 及原版站点无隶属关系。原版名称、素材与相关权利归原作者所有；如需商用或再分发素材，请先获得原作者许可。
+本项目与原版站点无隶属关系。原版名称、素材与相关权利归原作者所有；如需商用或再分发素材，请先获得原作者许可。

@@ -86,6 +86,11 @@ export class WishScene {
     this.sounds = opts.sound || null;
     this.lidOpen = true;
     this.sheetFlip = 0;
+    this.animProgress = 0;
+    this.animTime = 0;
+    this._animStep = null;
+    this._slipP = -1;
+    this._sheetP = -1;
     this.paperKey = PAPERS[0].key;
     this.stickerKey = "heart";
     this.textures = {};
@@ -287,8 +292,8 @@ export class WishScene {
     this.slipTex = new THREE.CanvasTexture(this.slipCanvas);
     this.slipTex.colorSpace = THREE.SRGBColorSpace;
     this.slipTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const mat = new THREE.MeshStandardMaterial({ map: this.slipTex, roughness: 0.97, metalness: 0 });
-    const geo = new THREE.PlaneGeometry(4.7, 2.9, 10, 8);
+    const mat = new THREE.MeshStandardMaterial({ map: this.slipTex, roughness: 0.97, metalness: 0, side: THREE.DoubleSide });
+    const geo = new THREE.PlaneGeometry(4.7, 2.9, 48, 30);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.receiveShadow = true;
@@ -305,8 +310,10 @@ export class WishScene {
       pos.setZ(i, Math.pow(edge, 6) * 0.035);
     }
     geo.computeVertexNormals();
+    geo.userData.base = Float32Array.from(geo.attributes.position.array);
 
     this.addContactShadow(this.slip, 5.7, 3.7, 0.5);
+    this.slipShadow = this.slip.children[this.slip.children.length - 1];
     this.drawSlip("");
   }
 
@@ -377,6 +384,80 @@ export class WishScene {
     this.slipTex.needsUpdate = true;
   }
 
+  updateSlipRoll(p) {
+    const geo = this.slipMesh?.geometry;
+    const base = geo?.userData.base;
+    if (!base) return;
+    const pos = geo.attributes.position;
+    const H = 2.9;
+    const R = 0.24;
+    const L = p * H;
+    for (let i = 0, j = 0; i < pos.count; i++, j += 3) {
+      const x = base[j];
+      const y = base[j + 1];
+      const bz = base[j + 2];
+      const d = H / 2 - y; // 0 at the far edge
+      let yy = y;
+      let zz = bz;
+      if (p > 0.001 && d < L) {
+        const theta = (L - d) / R;
+        const rr = R + Math.floor(theta / (Math.PI * 2)) * 0.016;
+        const y0 = H / 2 - L;
+        yy = y0 + rr * Math.sin(theta);
+        zz = rr * (1 - Math.cos(theta));
+      }
+      pos.setXYZ(i, x, yy, zz);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    if (this.slipShadow) {
+      this.slipShadow.material.opacity = 0.5 * (1 - smoothstep(0.1, 0.9, p) * 0.8);
+      this.slipShadow.scale.x = 1 - p * 0.35;
+      this.slipShadow.position.z = p * 0.75;
+    }
+    this._slipP = p;
+  }
+
+  updateSheetRoll(p) {
+    const geo = this.sheetMesh?.geometry;
+    const base = geo?.userData.base;
+    if (!base) return;
+    const pos = geo.attributes.position;
+    const H = 3.4;
+    const R = 0.62;
+    const BODY = 5.35 * 0.315;
+    const END = 5.35 / 2 - BODY;
+    const L = p * H;
+    for (let i = 0, j = 0; i < pos.count; i++, j += 3) {
+      const x = base[j];
+      const y = base[j + 1];
+      const bz = base[j + 2];
+      const d = H / 2 - y; // 0 at the far edge
+      let yy = y;
+      let zz = bz;
+      if (p > 0.001 && d < L) {
+        const t = clamp((Math.abs(x) - BODY) / END, 0, 1);
+        const flare = 1 + 0.5 * Math.pow(t, 1.55);
+        const radius = R * flare;
+        const theta = (L - d) / radius;
+        const rr = radius + Math.floor(theta / TAU) * 0.008;
+        const yc = H / 2 - L;
+        yy = yc + rr * Math.sin(theta);
+        zz = rr * (1 - Math.cos(theta));
+      }
+      pos.setXYZ(i, x, yy, zz);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+
+    const shadow = this.sheetShadow;
+    if (shadow) {
+      shadow.material.opacity = 0.5 * (1 - smoothstep(0.15, 0.85, p) * 0.7);
+      shadow.position.z = p * 0.55;
+    }
+    this._sheetP = p;
+  }
+
   buildSheet() {
     this.sheet = new THREE.Group();
     this.sheet.position.set(0, 0.025, 0.1);
@@ -388,7 +469,7 @@ export class WishScene {
       metalness: 0,
       side: THREE.DoubleSide,
     });
-    this.sheetMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.4, 16, 12), this.sheetFrontMat);
+    this.sheetMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.4, 44, 44), this.sheetFrontMat);
     this.sheetMesh.rotation.x = -Math.PI / 2;
     this.sheetMesh.receiveShadow = true;
     this.sheetMesh.castShadow = true;
@@ -402,14 +483,17 @@ export class WishScene {
       pos.setZ(i, (Math.pow(Math.abs(x), 5) * 0.05 + Math.pow(Math.abs(y), 5) * 0.04));
     }
     geo.computeVertexNormals();
+    geo.userData.base = Float32Array.from(geo.attributes.position.array);
 
     this.addContactShadow(this.sheet, 6.6, 4.2, 0.5);
+    this.sheetShadow = this.sheet.children[this.sheet.children.length - 1];
     this.glueMark = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.9, 0.3),
-      new THREE.MeshBasicMaterial({ color: 0xcfe6f0, transparent: true, opacity: 0.75, depthWrite: false })
+      new THREE.PlaneGeometry(4.9, 0.36),
+      new THREE.MeshBasicMaterial({ color: 0x8fd2ee, transparent: true, opacity: 0.82, depthWrite: false })
     );
     this.glueMark.rotation.x = -Math.PI / 2;
-    this.glueMark.position.set(-2.45, 0.012, 1.42);
+    this.glueMark.position.set(-2.45, 0.08, 1.5);
+    this.glueMark.renderOrder = 2;
     this.glueMark.scale.x = 0.001;
     this.glueMark.visible = false;
     this.sheet.add(this.glueMark);
@@ -668,11 +752,11 @@ export class WishScene {
     }
     this.ribbonGroup.visible = true;
 
-    const strip1 = new THREE.Mesh(new THREE.BoxGeometry(S + 0.42, 0.022, 0.23), mat);
+    const strip1 = new THREE.Mesh(new THREE.BoxGeometry(S + 0.42, 0.018, 0.075), mat);
     strip1.position.set(0, 0.06, 0);
     strip1.castShadow = true;
     this.ribbonGroup.add(strip1);
-    const strip2 = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.022, S + 0.42), mat);
+    const strip2 = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.018, S + 0.42), mat);
     strip2.position.set(0, 0.061, 0);
     strip2.castShadow = true;
     this.ribbonGroup.add(strip2);
@@ -681,28 +765,28 @@ export class WishScene {
     const loop = (sign) => {
       const pts = [
         new THREE.Vector3(0, 0.06, 0),
-        new THREE.Vector3(sign * 0.38, 0.23, 0.1),
-        new THREE.Vector3(sign * 0.66, 0.34, 0.02),
-        new THREE.Vector3(sign * 0.48, 0.12, -0.08),
+        new THREE.Vector3(sign * 0.3, 0.17, 0.08),
+        new THREE.Vector3(sign * 0.49, 0.24, 0.02),
+        new THREE.Vector3(sign * 0.37, 0.09, -0.06),
         new THREE.Vector3(0, 0.06, 0),
       ];
       const curve = new THREE.CatmullRomCurve3(pts);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.052, 8, false), mat);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.022, 8, false), mat);
       tube.castShadow = true;
       this.ribbonGroup.add(tube);
     };
     loop(1);
     loop(-1);
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 16), mat);
-    knot.position.set(0, 0.085, 0);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 20, 16), mat);
+    knot.position.set(0, 0.075, 0);
     knot.scale.set(1, 0.68, 0.82);
     knot.castShadow = true;
     this.ribbonGroup.add(knot);
 
     // tails lying on the lid
     for (const sign of [-1, 1]) {
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.014, 0.8), mat);
-      tail.position.set(sign * 0.24, 0.045, 0.44);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.012, 0.56), mat);
+      tail.position.set(sign * 0.16, 0.045, 0.32);
       tail.rotation.y = sign * 0.32;
       tail.rotation.z = sign * 0.04;
       this.ribbonGroup.add(tail);
@@ -713,8 +797,8 @@ export class WishScene {
     this.tagTex = new THREE.CanvasTexture(this.tagCanvas);
     this.tagTex.colorSpace = THREE.SRGBColorSpace;
     this.tagMat = new THREE.MeshStandardMaterial({ map: this.tagTex, roughness: 0.94, metalness: 0, transparent: true });
-    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.61), this.tagMat);
-    tag.position.set(0.92, 0.055, 0.48);
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.57), this.tagMat);
+    tag.position.set(0.86, 0.055, 0.42);
     tag.rotation.x = -Math.PI / 2;
     tag.rotation.z = -0.18;
     this.ribbonGroup.add(tag);
@@ -723,13 +807,13 @@ export class WishScene {
 
     // string from the bow to the tag
     const pts = [
-      new THREE.Vector3(0.04, 0.05, 0.06),
-      new THREE.Vector3(0.38, 0.04, 0.26),
-      new THREE.Vector3(0.62, 0.04, 0.42),
-      new THREE.Vector3(0.79, 0.04, 0.5),
+      new THREE.Vector3(0.03, 0.05, 0.05),
+      new THREE.Vector3(0.35, 0.04, 0.23),
+      new THREE.Vector3(0.58, 0.04, 0.36),
+      new THREE.Vector3(0.73, 0.04, 0.43),
     ];
     const string = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.008, 5, false),
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.006, 5, false),
       new THREE.MeshStandardMaterial({ color: 0xd9cbb2, roughness: 0.9 })
     );
     this.ribbonGroup.add(string);
@@ -806,10 +890,15 @@ export class WishScene {
         ctx.fillStyle = "#fff";
         ctx.fillRect(margin - 14, margin - 14, size + 28, size + 28);
         ctx.restore();
+        ctx.save();
+        ctx.filter = "contrast(1.1) saturate(1.08)";
         ctx.drawImage(img, margin + (size - dw) / 2, margin + (size - dh) / 2, dw, dh);
+        ctx.restore();
         const t = new THREE.CanvasTexture(c);
         t.colorSpace = THREE.SRGBColorSpace;
         this.lidTopMat.map = t;
+        // the lid faces the key light, so pull it back a touch to keep the photo readable
+        this.lidTopMat.color.set(0xd8d8d8);
         this.lidTopMat.needsUpdate = true;
       };
       img.src = this.design.photo;
@@ -958,14 +1047,13 @@ export class WishScene {
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.38), pink);
     grip.position.set(0.2, 0.47, 0);
     crimper.add(grip);
-    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.82, 32), metal);
-    roller.rotation.z = Math.PI / 2;
-    roller.position.y = 0.03;
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.9, 32), metal);
+    roller.rotation.x = Math.PI / 2;
+    roller.position.y = 0.19;
     crimper.add(roller);
     for (let i = -6; i <= 6; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.012, 6, 24), metal);
-      ring.rotation.y = Math.PI / 2;
-      ring.position.set(i * 0.06, 0.03, 0);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.014, 6, 24), metal);
+      ring.position.set(0, 0.19, i * 0.065);
       crimper.add(ring);
     }
     crimper.position.set(3.45, 0.1, 2.0);
@@ -996,8 +1084,11 @@ export class WishScene {
       m.rotation.z = sign * 0.09;
       return m;
     };
-    shears.add(blade(1));
-    shears.add(blade(-1));
+    const bladeA = blade(1);
+    const bladeB = blade(-1);
+    shears.add(bladeA);
+    shears.add(bladeB);
+    shears.userData.blades = [bladeA, bladeB];
     const handle = (sign) => {
       const m = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 10, 32, Math.PI * 1.55), green);
       m.position.set(sign * 0.19, 0.05, -0.22);
@@ -1013,7 +1104,7 @@ export class WishScene {
     shears.position.set(3.4, 0.08, 2.0);
     shears.rotation.y = -0.45;
     shears.rotation.z = -0.15;
-    shears.userData.baseScale = 1.5;
+    shears.userData.baseScale = 1.25;
     shears.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(shears);
     this.tools.shears = shears;
@@ -1027,8 +1118,10 @@ export class WishScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // keep the table composition on narrow stages
-    this.camera.fov = w / h < 0.75 ? 40 : 33;
+    const aspect = w / h;
+    this.camera.fov = aspect < 0.7 ? 46 : aspect < 1 ? 42 : 33;
     this.camera.updateProjectionMatrix();
+    if (this.state) this.applyLayout();
   }
 
   screenToNdc(e) {
@@ -1180,22 +1273,27 @@ export class WishScene {
     const isBox = this.mode === "box" || this.mode === "lid";
     const progress = this.progress;
 
+    if (this.step !== this._animStep) {
+      this._animStep = this.step;
+      this.animProgress = 0;
+    }
+
     // box
-    let boxPos = new THREE.Vector3(3.15, 0, -3.05);
-    let boxScale = 1.0;
+    let boxPos = new THREE.Vector3(3.45, 0, -3.35);
+    let boxScale = 1.35;
     if (isCraft && idx >= paperIdx) {
-      boxPos.set(3.9, 0, -2.8);
-      boxScale = 0.85;
+      boxPos.set(4.15, 0, -3.0);
+      boxScale = 1.4;
     }
     if (isBox) {
       boxPos.set(0, 0, 0.2);
-      boxScale = 1.42;
+      boxScale = 1.95;
     }
     this.layout.box = { pos: boxPos, scale: boxScale };
 
     // slip
     const slipVisible = isCraft && idx <= stepIndex("slip");
-    const slipScale = slipVisible ? (this.step === "slip" ? 1 - progress * 0.62 : 1) : 0.001;
+    const slipScale = slipVisible ? 1 : 0.001;
     this.layout.slip = {
       scale: slipScale,
       pos: new THREE.Vector3(0, 0.02, -0.22),
@@ -1207,19 +1305,17 @@ export class WishScene {
     let sheetY = 1;
     if (isCraft && idx >= paperIdx && idx <= rollIdx) {
       sheetScale = 1;
-      if (idx === rollIdx) {
-        sheetY = Math.max(0.001, 1 - progress * 0.98);
-        if (progress > 0.72) sheetScale = Math.max(0.001, 1 - (progress - 0.72) / 0.28);
-      }
     }
     this.layout.sheet = { scale: sheetScale, yScale: sheetY, pos: sheetPos };
 
     // candy
     let candyScale = 0.001;
     if (isCraft && idx >= pinchIdx && idx <= boxIdx) candyScale = 1;
-    if (isCraft && idx === rollIdx && progress > 0.55) candyScale = clamp((progress - 0.55) / 0.45, 0.001, 1);
+    if (isCraft && idx === rollIdx) candyScale = smoothstep(0.88, 0.99, progress);
     if (isBox) candyScale = 0.001;
-    this.layout.candy = { scale: candyScale, pos: new THREE.Vector3(0, 0.52, 0.15) };
+    const candyY = isCraft && idx === rollIdx ? 0.645 : 0.52;
+    const candyZ = isCraft && idx === rollIdx ? 1.8 : 0.15;
+    this.layout.candy = { scale: candyScale, pos: new THREE.Vector3(0, candyY, candyZ) };
 
     // params
     let pinch = 0;
@@ -1250,10 +1346,10 @@ export class WishScene {
     this.layout.shears = { show: isCraft && idx === stepIndex("cut") };
 
     // sheet flip
-    this.sheetFlip = isCraft && idx >= stepIndex("glue") && idx <= rollIdx ? 1 : 0;
+    this.sheetFlip = isCraft && idx === stepIndex("glue") ? 1 : 0;
 
     // mini candies
-    this.layout.mini = isBox;
+    this.layout.mini = this.mode === "box";
   }
 
   updateMiniCandies() {
@@ -1302,7 +1398,9 @@ export class WishScene {
     this.t += dt;
     if (!this.ready) return;
 
-    const k = 1 - Math.exp(-dt * 9);
+    this.animProgress = clamp(damp(this.animProgress, this.progress, 10, dt), 0, 1);
+    const ap = this.animProgress;
+
     const lerp3 = (obj, target) => {
       obj.position.x = damp(obj.position.x, target.x, 9, dt);
       obj.position.y = damp(obj.position.y, target.y, 9, dt);
@@ -1316,7 +1414,10 @@ export class WishScene {
     if (this.layout.slip) {
       lerpS(this.slip, this.layout.slip.scale);
       lerp3(this.slip, this.layout.slip.pos);
-      this.slip.visible = this.slip.scale.x > 0.01;
+      const onSlip = this.step === "slip";
+      if (onSlip) this.updateSlipRoll(ap);
+      else if (this._slipP > 0) this.updateSlipRoll(0);
+      this.slip.visible = this.slip.scale.x > 0.01 && (this.step === "write" || onSlip);
     }
     if (this.layout.sheet) {
       const s = this.layout.sheet.scale;
@@ -1324,7 +1425,16 @@ export class WishScene {
       this.sheet.scale.z = damp(this.sheet.scale.z, s * this.layout.sheet.yScale, 10, dt);
       this.sheet.scale.y = 1;
       lerp3(this.sheet, this.layout.sheet.pos);
-      this.sheet.visible = this.sheet.scale.x > 0.01;
+      const onRoll = this.step === "roll";
+      if (onRoll) this.updateSheetRoll(ap);
+      else if (this._sheetP > 0) this.updateSheetRoll(0);
+      let showSheet = this.sheet.scale.x > 0.01;
+      if (onRoll) {
+        const reveal = smoothstep(0.86, 0.985, ap);
+        this.layout.candy.scale = reveal;
+        if (reveal > 0.985) showSheet = false;
+      }
+      this.sheet.visible = showSheet;
       const targetMap = this.sheetFlip ? this.backTextures[this.paperKey] : this.paperTextures[this.paperKey];
       if (targetMap && this.sheetFrontMat.map !== targetMap) {
         this.sheetFrontMat.map = targetMap;
@@ -1379,10 +1489,54 @@ export class WishScene {
       g.visible = v > 0.01;
     }
 
+    const glue = this.tools.glue;
+    if (glue && this.step === "glue") {
+      const gp = ap;
+      glue.position.set(-2.3 + 4.6 * gp, 0.29 + Math.sin(gp * 16) * 0.012, 1.5 + Math.sin(gp * 7) * 0.04);
+      glue.rotation.set(-0.03, -0.18, 0.04 + Math.sin(gp * 10) * 0.025);
+    }
+
+    const crimper = this.tools.crimper;
+    if (crimper && this.step === "crimp") {
+      const cp = ap;
+      let x = -2.12;
+      let press = 0;
+      if (cp < 0.16) {
+        const u = smoothstep(0, 0.16, cp);
+        x = 3.2 - 5.32 * u;
+      } else if (cp < 0.5) {
+        const u = (cp - 0.16) / 0.34;
+        press = (0.5 + 0.5 * Math.cos(u * TAU * 2)) * smoothstep(0, 0.1, u);
+      } else if (cp < 0.64) {
+        const u = smoothstep(0.5, 0.64, cp);
+        x = -2.12 + 4.24 * u;
+      } else {
+        x = 2.12;
+        const u = (cp - 0.64) / 0.36;
+        press = (0.5 + 0.5 * Math.cos(u * TAU * 2)) * smoothstep(0, 0.1, u);
+      }
+      crimper.position.set(x, 0.83 - 0.2 * press, 0.15);
+      crimper.rotation.set(0, 0, 0.03 + Math.sin(cp * 24) * 0.04 * press);
+    }
+
+    const shears = this.tools.shears;
+    if (shears && this.step === "cut") {
+      const sp = ap;
+      const snip = 0.5 + 0.5 * Math.sin(this.t * 17);
+      const blades = shears.userData.blades;
+      if (blades) {
+        blades[0].rotation.z = 0.05 + snip * 0.2;
+        blades[1].rotation.z = -0.05 - snip * 0.2;
+      }
+      const move = smoothstep(0.44, 0.56, sp);
+      shears.position.set(-2.25 + 4.5 * move, 1.12 - snip * 0.05, 2.02);
+      shears.rotation.set(-0.3, -0.08, -0.05 + Math.sin(sp * 11) * 0.03);
+    }
+
     this.updateMiniCandies();
 
     if (this.glueMark) {
-      const gp = this.step === "glue" ? this.progress : 0;
+      const gp = this.step === "glue" ? ap : 0;
       this.glueMark.visible = gp > 0.01;
       this.glueMark.scale.x = Math.max(0.001, gp);
       this.glueMark.position.x = -2.45 + 2.45 * gp;
