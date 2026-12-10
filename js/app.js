@@ -88,27 +88,90 @@ const scene = new WishScene(stage, {
 });
 
 /* ---------- URL state ---------- */
-function encodeBase64Url(text) {
-  const bytes = new TextEncoder().encode(text);
+function bytesToBase64Url(bytes) {
   let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function decodeBase64Url(text) {
+function base64UrlToBytes(text) {
   const pad = text.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(pad + "=".repeat((4 - (pad.length % 4)) % 4));
-  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function encodeBase64Url(text) {
+  return bytesToBase64Url(new TextEncoder().encode(text));
+}
+function decodeBase64Url(text) {
+  return new TextDecoder().decode(base64UrlToBytes(text));
+}
+
+/* Links are gzip-compressed before base64, which keeps them a lot shorter.
+   Old links (plain base64 JSON) still open, and browsers without
+   CompressionStream fall back to the old format. */
+async function encodePayload(data) {
+  const json = JSON.stringify(data);
+  if (typeof CompressionStream === "function") {
+    try {
+      const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
+      const buf = await new Response(stream).arrayBuffer();
+      return "z" + bytesToBase64Url(new Uint8Array(buf));
+    } catch (err) {
+      console.warn(err);
+    }
+  }
+  return "j" + encodeBase64Url(json);
+}
+
+async function decodePayload(text) {
+  if (text[0] === "z") {
+    const bytes = base64UrlToBytes(text.slice(1));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const buf = await new Response(stream).arrayBuffer();
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+  if (text[0] === "j") return JSON.parse(decodeBase64Url(text.slice(1)));
+  return JSON.parse(decodeBase64Url(text));
+}
+
+/* The lid photo is small on screen, so share a lighter copy instead of the
+   full-size one. WebP keeps it crisp at a fraction of the bytes. */
+function shrinkPhotoDataUrl(dataUrl, max, quality) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        let out = c.toDataURL("image/webp", quality);
+        if (!out.startsWith("data:image/webp")) out = c.toDataURL("image/jpeg", quality);
+        resolve(out.length < dataUrl.length ? out : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
 }
 
 async function loadFromHash() {
   const m = location.hash.match(/^#box=(.+)$/);
   if (!m) return false;
   try {
-    const raw = JSON.parse(decodeBase64Url(m[1]));
+    const raw = await decodePayload(m[1]);
     const data = normalizeDesign(raw);
     const own = (Array.isArray(raw.papers) ? raw.papers : [])
-      .filter((p) => typeof p === "string" && p.startsWith("data:image/jpeg;base64,"))
+      .filter((p) => typeof p === "string" && /^data:image\/(jpeg|webp|png);base64,/.test(p))
       .map((url) => ({ key: ownKey(url), data: url }));
     state.ownPapers = own;
     state.design = {
@@ -813,8 +876,24 @@ function payload() {
   return data;
 }
 
-function makeLink() {
-  const encoded = encodeBase64Url(JSON.stringify(payload()));
+async function makeLink() {
+  const data = payload();
+  if (data.photo) data.photo = await shrinkPhotoDataUrl(data.photo, 360, 0.7);
+  if (data.papers.length) {
+    // custom papers are shuttled through the link too; re-encode them lighter
+    // and remap the candy keys to the new bytes
+    const remap = {};
+    const papers = [];
+    for (const p of state.ownPapers) {
+      const small = await shrinkPhotoDataUrl(p.data, 560, 0.78);
+      const key = ownKey(small);
+      remap[p.key] = key;
+      papers.push(small);
+    }
+    data.papers = papers;
+    data.candies = data.candies.map((c) => (remap[c.paper] ? { ...c, paper: remap[c.paper] } : c));
+  }
+  const encoded = await encodePayload(data);
   const base = location.href.split("#")[0];
   state.link = `${base}#box=${encoded}`;
   state.linkStamp = JSON.stringify(payload());
@@ -903,7 +982,9 @@ function renderShare() {
     done.append(url, actions);
     const note = document.createElement("p");
     note.className = "wc-share-note";
-    note.textContent = "链接里会带上愿望、糖纸和盒子的样子。";
+    note.textContent = state.design.photo
+      ? "链接已压缩，会带上愿望、糖纸和盒子的样子；盖子上的照片会稍微小一点。"
+      : "链接已压缩，会带上愿望、糖纸和盒子的样子。";
     done.appendChild(note);
     wrap.appendChild(done);
   }

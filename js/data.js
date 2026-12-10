@@ -190,14 +190,14 @@ export function cleanName(value, max = LIMITS.to) {
 }
 
 export function normalizeDesign(input = {}) {
-  const papers = Array.isArray(input.papers) ? input.papers.filter((p) => typeof p === "string" && p.startsWith("data:image/jpeg;base64,")).slice(0, 4) : [];
+  const papers = Array.isArray(input.papers) ? input.papers.filter((p) => typeof p === "string" && /^data:image\/(jpeg|webp|png);base64,/.test(p)).slice(0, 4) : [];
   const candies = (Array.isArray(input.candies) ? input.candies : []).slice(0, MAX_CANDIES).map((c = {}) => ({
     wish: cleanWish(c.wish),
-    paper: PAPERS.some((p) => p.key === c.paper) ? c.paper : PAPERS[0].key,
+    paper: PAPERS.some((p) => p.key === c.paper) || (typeof c.paper === "string" && c.paper.startsWith("own-")) ? c.paper : PAPERS[0].key,
     sticker: STICKERS.some((s) => s.key === c.sticker) ? c.sticker : "none",
     step: "done",
   }));
-  const photo = typeof input.photo === "string" && input.photo.startsWith("data:image/jpeg;base64,") ? input.photo : "";
+  const photo = typeof input.photo === "string" && /^data:image\/(jpeg|webp|png);base64,/.test(input.photo) ? input.photo : "";
   return {
     v: 1,
     to: cleanName(input.to, LIMITS.to),
