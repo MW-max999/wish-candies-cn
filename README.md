@@ -4,6 +4,8 @@
 
 这是一个对 [Wish Candies](https://www.bubbbly.com/wish-candies)（作者 **Ann Nguyen**）的**非官方中文重制版**，使用原生 HTML/CSS/JavaScript 与 Three.js 实现，无需后端，可直接部署为静态网站。
 
+**在线体验**：<https://mw-max999.github.io/wish-candies-cn/>
+
 ![预览](docs/preview.png)
 
 ## 功能
