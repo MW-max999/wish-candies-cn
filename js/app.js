@@ -1037,6 +1037,8 @@ async function makeLink() {
     const budget = SHARE_URL_MAX - base.length - 5; // room for "#box="
     const data = payload();
     const photo = data.photo;
+    // measure the box first, then give the photo whatever room is left
+    delete data.photo;
 
     if (data.papers.length) {
       const fitted = await fitPapers(data, budget - (photo ? 1200 : 0));
@@ -1044,8 +1046,6 @@ async function makeLink() {
       state.papersSwapped = fitted.dropped;
     }
 
-    // measure the box first, then give the photo whatever room is left
-    delete data.photo;
     let encoded = await encodePayload(data);
     if (photo) {
       let chosen = "";
