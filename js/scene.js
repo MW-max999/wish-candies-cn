@@ -8,7 +8,35 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 const damp = (current, target, lambda, dt) => current + (target - current) * (1 - Math.exp(-lambda * dt));
+const easeInOut = (x) => {
+  const t = clamp(x, 0, 1);
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+};
 const TAU = Math.PI * 2;
+
+/* The candy's measurements, taken from the reference: a rolled paper tube
+   pressed flat, with a puffed middle, flared sealed ends, crimped ridges and
+   pinked edges. Lengths are in scene units for the finished candy. The
+   reference model works at half=1, so these are that model scaled by 2.675,
+   keeping its length of 5.35 and matching the paper's girth to the wrapper. */
+const CANDY = {
+  half: 2.675,
+  sealStart: 1.605,
+  width: 1.605,
+  waist: 1.3375,
+  thick: 0.66875,
+  neck: 0.173875,
+  flare: 0.093625,
+  pitch: 0.19795,
+  depth: 0.1177,
+};
+const CANDY_LEN = CANDY.half * 2;
+const CANDY_PERIM = CANDY.width * 4;
+const CANDY_R = CANDY_PERIM / TAU;
+const CANDY_CUT_Z = 0.68 * 2.675;
+const CANDY_CRIMP_Z = 0.7 * 2.675;
+const SHEET_W = CANDY_LEN;
+const SHEET_H = CANDY_PERIM;
 
 function makeCanvas(w, h) {
   const c = document.createElement("canvas");
@@ -96,8 +124,12 @@ export class WishScene {
     this.textures = {};
     this.paperTextures = {};
     this.backTextures = {};
-    this.candyParams = { pinch: 0, crimp: 0, cut: 0, sticker: 0, roll: 0 };
-    this.targetParams = { pinch: 0, crimp: 0, cut: 0, sticker: 0, roll: 0 };
+    this.candyParams = {
+      pinchL: 0, pinchR: 0, crimpL: 0, crimpR: 0, cutL: 0, cutR: 0, sticker: 0, roll: 0,
+    };
+    this.targetParams = {
+      pinchL: 0, pinchR: 0, crimpL: 0, crimpR: 0, cutL: 0, cutR: 0, sticker: 0, roll: 0,
+    };
     this.geometryDirty = true;
     this.lastGeo = "";
     this.layout = {};
@@ -128,8 +160,8 @@ export class WishScene {
     this.scene.background = new THREE.Color("#f6eddd");
 
     this.camera = new THREE.PerspectiveCamera(33, 1, 0.1, 100);
-    this.camera.position.set(0, 9.6, 10.5);
-    this.camera.lookAt(0, 0.1, 0.3);
+    this.camera.position.set(0, 13.6, 7.2);
+    this.camera.lookAt(0, 0, 0.2);
 
     this.scene.add(new THREE.HemisphereLight(0xfff9ef, 0xd3bea2, 0.92));
     this.scene.add(new THREE.AmbientLight(0xfff8ee, 0.32));
@@ -423,27 +455,24 @@ export class WishScene {
     const base = geo?.userData.base;
     if (!base) return;
     const pos = geo.attributes.position;
-    const H = 3.4;
-    const R = 0.62;
-    const BODY = 5.35 * 0.315;
-    const END = 5.35 / 2 - BODY;
+    const H = SHEET_H;
+    const R = CANDY_R;
     const L = p * H;
     for (let i = 0, j = 0; i < pos.count; i++, j += 3) {
       const x = base[j];
       const y = base[j + 1];
       const bz = base[j + 2];
-      const d = H / 2 - y; // 0 at the far edge
+      const d = H / 2 - y; // 0 at the leading (far) edge
       let yy = y;
       let zz = bz;
       if (p > 0.001 && d < L) {
-        const t = clamp((Math.abs(x) - BODY) / END, 0, 1);
-        const flare = 1 + 0.5 * Math.pow(t, 1.55);
-        const radius = R * flare;
-        const theta = (L - d) / radius;
-        const rr = radius + Math.floor(theta / TAU) * 0.008;
-        const yc = H / 2 - L;
-        yy = yc + rr * Math.sin(theta);
-        zz = rr * (1 - Math.cos(theta));
+        // the leading part wraps once around a tube of the candy's girth
+        const theta = (L - d) / R;
+        yy = (H - L) * 0.5 + R * Math.sin(theta);
+        zz = R * (1 - Math.cos(theta)) + bz;
+      } else if (p > 0.001) {
+        // the flat part slides as the rolled tube takes up the paper
+        yy = y + L * 0.5;
       }
       pos.setXYZ(i, x, yy, zz);
     }
@@ -469,7 +498,7 @@ export class WishScene {
       metalness: 0,
       side: THREE.DoubleSide,
     });
-    this.sheetMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.4, 44, 44), this.sheetFrontMat);
+    this.sheetMesh = new THREE.Mesh(new THREE.PlaneGeometry(SHEET_W, SHEET_H, 72, 96), this.sheetFrontMat);
     this.sheetMesh.rotation.x = -Math.PI / 2;
     this.sheetMesh.receiveShadow = true;
     this.sheetMesh.castShadow = true;
@@ -478,21 +507,21 @@ export class WishScene {
     const geo = this.sheetMesh.geometry;
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) / 2.8;
-      const y = pos.getY(i) / 1.7;
+      const x = pos.getX(i) / (SHEET_W / 2);
+      const y = pos.getY(i) / (SHEET_H / 2);
       pos.setZ(i, (Math.pow(Math.abs(x), 5) * 0.05 + Math.pow(Math.abs(y), 5) * 0.04));
     }
     geo.computeVertexNormals();
     geo.userData.base = Float32Array.from(geo.attributes.position.array);
 
-    this.addContactShadow(this.sheet, 6.6, 4.2, 0.5);
+    this.addContactShadow(this.sheet, 6.5, 7.7, 0.5);
     this.sheetShadow = this.sheet.children[this.sheet.children.length - 1];
     this.glueMark = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.9, 0.36),
+      new THREE.PlaneGeometry(4.9, 0.4),
       new THREE.MeshBasicMaterial({ color: 0x8fd2ee, transparent: true, opacity: 0.82, depthWrite: false })
     );
     this.glueMark.rotation.x = -Math.PI / 2;
-    this.glueMark.position.set(-2.45, 0.08, 1.5);
+    this.glueMark.position.set(-2.45, 0.08, SHEET_H / 2 - 0.42);
     this.glueMark.renderOrder = 2;
     this.glueMark.scale.x = 0.001;
     this.glueMark.visible = false;
@@ -505,12 +534,64 @@ export class WishScene {
     this.candy = new THREE.Group();
     this.candy.position.set(0, 0.66, 0.2);
     this.scene.add(this.candy);
+    const cutZ = CANDY_CUT_Z.toFixed(4);
+    const crimpZ = CANDY_CRIMP_Z.toFixed(4);
+    const pitch = CANDY.pitch.toFixed(4);
+    const half = CANDY.half.toFixed(4);
+    const depth = CANDY.depth.toFixed(4);
+    const sealA = (CANDY.sealStart + 0.013375).toFixed(4);
+    const sealB = (CANDY.sealStart + 0.1605).toFixed(4);
+    const candyUniforms = {
+      uCut: { value: new THREE.Vector2(0, 0) },
+      uCrimp: { value: new THREE.Vector2(0, 0) },
+    };
+    this.candyUniforms = candyUniforms;
     this.candyMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.92,
+      roughness: 0.9,
       metalness: 0,
       side: THREE.DoubleSide,
+      alphaToCoverage: true,
     });
+    this.candyMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCut = candyUniforms.uCut;
+      shader.uniforms.uCrimp = candyUniforms.uCrimp;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;\nvarying vec3 vAcross;"
+        )
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvRest = rest;\nvAcross = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);"
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec3 vRest;\nvarying vec3 vAcross;\nuniform vec2 uCut;\nuniform vec2 uCrimp;"
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+  float wcSealed = smoothstep(${sealA}, ${sealB}, abs(vRest.x));
+  float wcCrimp = vRest.x > 0.0 ? uCrimp.y : uCrimp.x;
+  wcCrimp = wcSealed * step(vRest.z, mix(${(-CANDY_CRIMP_Z).toFixed(4)}, ${crimpZ}, wcCrimp)) * step(0.001, wcCrimp);
+  normal = normalize(normal + vAcross * (-cos(vRest.z * 6.2831853 / ${pitch}) * 1.25 * wcCrimp));`
+        )
+        .replace(
+          "#include <alphatest_fragment>",
+          `#include <alphatest_fragment>
+  float wcTooth = abs(fract(vRest.z / ${pitch}) - 0.5) * 2.0;
+  float wcPinked = abs(vRest.x) - (${half} - ${depth} * wcTooth);
+  float wcSoft = max(fwidth(wcPinked), 1e-4);
+  float wcCut = vRest.x > 0.0 ? uCut.y : uCut.x;
+  float wcShorn = step(mix(${cutZ}, ${(-CANDY_CUT_Z).toFixed(4)}, wcCut), vRest.z) * step(0.001, wcCut);
+  float wcKept = 1.0 - smoothstep(-wcSoft, wcSoft, wcPinked);
+  float wcThere = mix(1.0, wcKept, wcShorn);
+  if (wcThere < 0.5) discard;`
+        );
+    };
+    this.candyMat.customProgramCacheKey = () => "wc-candy-craft";
     this.candyMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.candyMat);
     this.candyMesh.castShadow = true;
     this.candyMesh.receiveShadow = true;
@@ -520,69 +601,153 @@ export class WishScene {
     this.stickerTex = new THREE.CanvasTexture(this.stickerCanvas);
     this.stickerTex.colorSpace = THREE.SRGBColorSpace;
     const stickerMat = new THREE.MeshBasicMaterial({ map: this.stickerTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    this.stickerPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), stickerMat);
-    this.stickerPlane.position.set(0, 0.55, 0.68);
+    const stickerGeo = new THREE.PlaneGeometry(0.72, 0.72, 12, 12);
+    stickerGeo.rotateX(-Math.PI / 2);
+    const sPos = stickerGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const x = sPos.getX(i);
+      const z = sPos.getZ(i) + 0.12;
+      sPos.setZ(i, z);
+      sPos.setY(i, this.candyTopY(x, z) + 0.008);
+    }
+    stickerGeo.computeVertexNormals();
+    this.stickerPlane = new THREE.Mesh(stickerGeo, stickerMat);
     this.stickerPlane.renderOrder = 3;
     this.candy.add(this.stickerPlane);
     this.stickerPlane.visible = false;
 
-    this.addContactShadow(this.candy, 6.6, 1.9, 0.45);
+    this.candyShadow = this.addContactShadow(this.candy, 6.7, 4.0, 0.42);
     this.candy.scale.set(0.001, 0.001, 0.001);
     this.candy.visible = false;
     this.rebuildCandy();
     this.setCandySticker("heart");
   }
 
-  candyGeometry({ pinch = 1, crimp = 0, cut = 0, L = 5.35, R = 0.62 } = {}) {
-    const rings = 96;
-    const seg = 72;
-    const HL = L / 2;
-    const body = L * 0.315;
-    const end = HL - body;
-    const positions = [];
-    const uvs = [];
+  // the height of the candy's upper surface at a point, for laying the sticker on it
+  candyTopY(x, z) {
+    const S = CANDY.half;
+    const a = Math.abs(x) / S;
+    const t0 = Math.min(1, a / 0.61);
+    const u = Math.max(0.0035, 0.25 * Math.sqrt(Math.max(0, 1 - Math.pow(t0, 3.4))));
+    const q = u / 0.25;
+    let w = 0.6 - 0.1 * Math.pow(q, 1.3);
+    const g = (a - 0.57) / 0.13;
+    w -= 0.065 * Math.exp(-g * g);
+    w += 0.035 * smoothstep(0.6, 1, a);
+    const ct = clamp(z / (w * S), -0.999, 0.999);
+    const st = Math.sqrt(1 - ct * ct);
+    const hh = Math.pow(st, 1.3);
+    const sw = smoothstep(0.2, 0.47, a) * (1 - smoothstep(0.555, 0.615, a));
+    const wrinkle =
+      0.024 * sw *
+      Math.sin(7.3 * ct + 5 * a) *
+      (0.55 + 0.45 * Math.cos(2.7 * ct));
+    let d = (u + wrinkle * (u / 0.25 + 0.12)) * hh;
+    d += smoothstep(0.58, 0.63, a) * (
+      0.009 * Math.sin(6.1 * ct + 7 * a) +
+      0.06 * (ct * ct - 0.33) * Math.max(0, a - 0.6)
+    );
+    return d * S;
+  }
+
+  candyGeometry({ pinchL = 1, pinchR = 1, size = CANDY_LEN, pinked = false, withRest = false } = {}) {
+    const k = size / CANDY_LEN;
+    const S = CANDY.half * k; // the reference model's unit, scaled into the scene
+    const tubeR = CANDY_R * k;
+    const rings = 126;
+    const seg = 96;
+    const vs = seg + 1;
+    const ringX = new Float32Array(rings + 1);
+    const ringU = new Float32Array(rings + 1);
+    const ringW = new Float32Array(rings + 1);
+    const ringA = new Float32Array(rings + 1);
+    for (let i = 0; i <= rings; i++) {
+      const xr = -1 + (2 * i) / rings;
+      const a = Math.abs(xr);
+      // how puffy it is: full in the middle, paper-flat where it is sealed
+      const t0 = Math.min(1, a / (0.6 + 0.01));
+      const u = Math.max(0.0035, 0.25 * Math.sqrt(Math.max(0, 1 - Math.pow(t0, 3.4))));
+      const q = u / 0.25;
+      // how wide it is: a waist in the middle, a neck, then flared at the seal
+      let w = 0.6 - (0.6 - 0.5) * Math.pow(q, 1.3);
+      const g = (a - (0.6 - 0.03)) / 0.13;
+      w -= 0.065 * Math.exp(-g * g);
+      w += 0.035 * smoothstep(0.6, 1, a);
+      ringX[i] = xr * S;
+      ringU[i] = u;
+      ringW[i] = w;
+      ringA[i] = a;
+    }
+    const positions = new Float32Array((rings + 1) * vs * 3);
+    const restPos = withRest ? new Float32Array((rings + 1) * vs * 3) : null;
+    const uvs = new Float32Array((rings + 1) * vs * 2);
     const indices = [];
     for (let i = 0; i <= rings; i++) {
-      const x0 = -HL + (L * i) / rings;
-      const ax = Math.abs(x0);
-      let t = ax <= body ? 0 : (ax - body) / end;
-      t = clamp(t, 0, 1);
-      const flare = 1 + 0.5 * Math.pow(t, 1.55);
-      const pinchT = smoothstep(0.02, 1, t);
-      let ry = R * flare * (1 - 0.952 * pinch * Math.pow(pinchT, 0.85));
-      let rz = R * flare;
+      const x0 = ringX[i];
+      const a = ringA[i];
+      const u = ringU[i];
+      const w = ringW[i];
+      const left = x0 < 0;
+      const sideFlag = left ? 1 : 0;
+      const h = smoothstep(0.12, 0.62, a);
+      const sidePinch = left ? pinchL : pinchR;
+      const pinch = sidePinch * h + Math.min(pinchL, pinchR) * (1 - h);
       for (let j = 0; j <= seg; j++) {
-        const a = (j / seg) * TAU;
-        let x = x0;
-        let yy = ry * Math.cos(a);
-        let zz = rz * Math.sin(a);
-        if (crimp > 0 && t > 0.12) {
-          const w = Math.sin(a * 22) * 0.028 * crimp * Math.pow(t, 1.2);
-          x += w;
-          yy += Math.cos(a * 22) * 0.011 * crimp * t;
+        // start the wrap at the underside, so the paper's seam is hidden
+        const ang = (j / seg) * TAU + Math.PI * 1.5;
+        const ct = Math.cos(ang);
+        const st = Math.sin(ang);
+        const hh = Math.sign(st) * Math.pow(Math.abs(st), 1.3);
+        // the paper's own soft swell, and the shallow bow across a sealed end
+        const sw = smoothstep(0.2, 0.47, a) * (1 - smoothstep(0.555, 0.615, a));
+        const wrinkle =
+          0.024 * sw *
+          Math.sin(7.3 * ct + 1.9 * sideFlag + 5 * a) *
+          (0.55 + 0.45 * Math.cos(2.7 * ct + 1.3 * 1.9 * sideFlag));
+        let d = (u + wrinkle * (u / 0.25 + 0.12)) * hh;
+        d += smoothstep(0.6 - 0.02, 0.6 + 0.03, a) * (
+          0.009 * Math.sin(6.1 * ct + 7 * a + 1.7 * sideFlag) +
+          0.06 * (ct * ct - 0.33) * Math.max(0, a - 0.6)
+        );
+        let restX = x0;
+        const restY = d * S;
+        const restZ = (w * ct) * S;
+        // a small candy in the box has its pinked cut baked into the mesh
+        if (pinked) {
+          const frac = (w * ct) / 0.074;
+          const tooth = Math.abs(frac - Math.floor(frac) - 0.5) * 2;
+          const allowed = (1 - 0.044 * tooth) * S;
+          if (Math.abs(restX) > allowed) restX = Math.sign(restX) * allowed;
         }
-        if (cut > 0 && t > 0.34) {
-          const q = Math.pow((t - 0.34) / 0.66, 2);
-          x -= Math.sign(x0) * 0.23 * cut * q;
-          if (t > 0.8) {
-            const tri = Math.abs(((a * 15) / Math.PI) % 2 - 1);
-            x += Math.sign(x0) * 0.1 * cut * tri * smoothstep(0.8, 1, t);
-          }
+        const tubeY = tubeR * st;
+        const tubeZ = tubeR * ct;
+        const y = tubeY + (restY - tubeY) * pinch;
+        const z = tubeZ + (restZ - tubeZ) * pinch;
+        const o = (i * vs + j) * 3;
+        positions[o] = restX;
+        positions[o + 1] = y;
+        positions[o + 2] = z;
+        if (restPos) {
+          restPos[o] = restX;
+          restPos[o + 1] = restY;
+          restPos[o + 2] = restZ;
         }
-        positions.push(x, yy, zz);
-        uvs.push((x0 + HL) / L, j / seg);
+        const uv = (i * vs + j) * 2;
+        uvs[uv] = (x0 / S + 1) * 0.5;
+        uvs[uv + 1] = j / seg;
       }
     }
     for (let i = 0; i < rings; i++) {
       for (let j = 0; j < seg; j++) {
-        const a = i * (seg + 1) + j;
-        const b = a + seg + 1;
+        const a = i * vs + j;
+        const b = a + vs;
         indices.push(a, b, a + 1, b, b + 1, a + 1);
       }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    if (restPos) geo.setAttribute("rest", new THREE.BufferAttribute(restPos, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     return geo;
@@ -590,11 +755,15 @@ export class WishScene {
 
   rebuildCandy() {
     const p = this.candyParams;
-    const sig = [p.pinch.toFixed(3), p.crimp.toFixed(3), p.cut.toFixed(3)].join("|");
+    const sig = [p.pinchL, p.pinchR].map((v) => v.toFixed(3)).join("|");
     if (sig === this.lastGeo) return;
     this.lastGeo = sig;
     const old = this.candyMesh.geometry;
-    this.candyMesh.geometry = this.candyGeometry({ pinch: p.pinch, crimp: p.crimp, cut: p.cut });
+    this.candyMesh.geometry = this.candyGeometry({
+      pinchL: p.pinchL,
+      pinchR: p.pinchR,
+      withRest: true,
+    });
     if (old && old.dispose) old.dispose();
   }
 
@@ -607,8 +776,8 @@ export class WishScene {
       ctx.drawImage(tmp, 0, 0);
     }
     this.stickerTex.needsUpdate = true;
-    this.stickerPlane.visible = key !== "none" && this.candyParams.sticker > 0.02;
-    this.stickerPlane.scale.setScalar(Math.max(0.001, this.candyParams.sticker));
+    this.stickerPlane.visible = key !== "none" && this.candyParams.sticker > 0.005;
+    this.stickerPlane.scale.setScalar(1 + 0.18 * (1 - this.candyParams.sticker));
   }
 
   buildBox() {
@@ -717,14 +886,18 @@ export class WishScene {
     for (let i = 0; i < 12; i++) {
       const g = new THREE.Group();
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(this.candyGeometry({ pinch: 1, crimp: 1, cut: 1, L: 1.28, R: 0.15 }), mat);
+      const mesh = new THREE.Mesh(
+        this.candyGeometry({ pinchL: 1, pinchR: 1, size: 0.92, pinked: true }),
+        mat
+      );
       mesh.castShadow = false;
       g.add(mesh);
       const st = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.3, 0.3),
+        new THREE.PlaneGeometry(0.22, 0.22),
         new THREE.MeshBasicMaterial({ map: this.stickerTex, transparent: true, depthWrite: false })
       );
-      st.position.set(0, 0.14, 0.16);
+      st.rotation.x = -Math.PI / 2;
+      st.position.set(0, 0.124, 0.04);
       g.add(st);
       g.userData = { candyIndex: i, mesh, sticker: st, material: mat };
       g.userData.stickerKey = "";
@@ -860,7 +1033,7 @@ export class WishScene {
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#5b4c3b";
     ctx.font = '400 92px "Ma Shan Zheng", "KaiTi", cursive';
-    ctx.fillText(to ? `给 ${to}` : "给你", W / 2 + 16, H / 2 - 12);
+    ctx.fillText(to ? `给${to}` : "给你", W / 2 + 16, H / 2 - 12);
     if (from) {
       ctx.font = '400 42px "Ma Shan Zheng", "KaiTi", cursive';
       ctx.fillStyle = "rgba(91,76,59,.65)";
@@ -1044,79 +1217,180 @@ export class WishScene {
     glue.visible = false;
     this.addContactShadow(glue, 1.9, 1.0, 0.4);
 
-    // crimper
+    // crimper: an inverted-U coral frame with a fluted roller across one sealed end
     const crimper = new THREE.Group();
-    const pink = new THREE.MeshStandardMaterial({ color: 0xf08d86, roughness: 0.62, metalness: 0.02 });
-    const metal = new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.28, metalness: 0.75 });
-    const bodyBox = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.55), pink);
-    bodyBox.position.y = 0.18;
-    crimper.add(bodyBox);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.22, 0.38), pink);
-    grip.position.set(0.2, 0.47, 0);
-    crimper.add(grip);
-    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.9, 32), metal);
-    roller.rotation.x = Math.PI / 2;
-    roller.position.y = 0.19;
-    crimper.add(roller);
-    for (let i = -6; i <= 6; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.014, 6, 24), metal);
-      ring.position.set(0, 0.19, i * 0.065);
-      crimper.add(ring);
+    const pink = new THREE.MeshStandardMaterial({ color: 0xef8371, roughness: 0.56, metalness: 0.02 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0xf3f5f5, roughness: 0.46, metalness: 0.08 });
+    const rollerLen = 1.1;
+    const rollerR = 0.185;
+    // the frame: a rounded arch, legs down on the table, roller in the gap
+    const archW = 1.46;
+    const archH = 0.99;
+    const legW = 0.24;
+    const barY = 0.72;
+    const rOut = 0.12;
+    const shape = new THREE.Shape();
+    shape.moveTo(-archW / 2, 0);
+    shape.lineTo(-archW / 2, archH - rOut);
+    shape.quadraticCurveTo(-archW / 2, archH, -archW / 2 + rOut, archH);
+    shape.lineTo(archW / 2 - rOut, archH);
+    shape.quadraticCurveTo(archW / 2, archH, archW / 2, archH - rOut);
+    shape.lineTo(archW / 2, 0);
+    shape.lineTo(archW / 2 - legW, 0);
+    shape.lineTo(archW / 2 - legW, barY);
+    shape.lineTo(-archW / 2 + legW, barY);
+    shape.lineTo(-archW / 2 + legW, 0);
+    shape.closePath();
+    const archGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.16, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2, curveSegments: 10,
+    });
+    const arch = new THREE.Mesh(archGeo, pink);
+    arch.position.z = -0.26;
+    crimper.add(arch);
+    // fluted roller, axis along x, rolling across z
+    const flutes = 15;
+    const fluteDepth = 0.036;
+    const spinGeo = (() => {
+      const segX = 4;
+      const segA = flutes * 8;
+      const pos = [];
+      const idx = [];
+      for (let i = 0; i <= segX; i++) {
+        const x = -rollerLen / 2 + (rollerLen * i) / segX;
+        for (let j = 0; j <= segA; j++) {
+          const a = (j / segA) * TAU;
+          const rr = rollerR * (1 - fluteDepth + fluteDepth * Math.cos(flutes * a));
+          pos.push(x, Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+      }
+      for (let i = 0; i < segX; i++) {
+        for (let j = 0; j < segA; j++) {
+          const a = i * (segA + 1) + j;
+          const b = a + segA + 1;
+          idx.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    })();
+    const spinner = new THREE.Group();
+    spinner.position.y = rollerR;
+    const roller = new THREE.Mesh(spinGeo, metal);
+    spinner.add(roller);
+    const capR = rollerR * 0.995;
+    for (const sx of [-1, 1]) {
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(capR, 40), metal);
+      cap.rotation.y = (sx * Math.PI) / 2;
+      cap.position.x = (sx * rollerLen) / 2;
+      spinner.add(cap);
     }
-    crimper.position.set(3.45, 0.1, 2.0);
-    crimper.rotation.y = -0.25;
-    crimper.rotation.z = 0.03;
-    crimper.userData.baseScale = 1.55;
+    crimper.add(spinner);
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.2, 14), metal);
+    axle.rotation.z = Math.PI / 2;
+    axle.position.set(rollerLen / 2 + 0.08, rollerR, 0);
+    crimper.add(axle);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.1, 18), metal);
+    knob.rotation.z = Math.PI / 2;
+    knob.position.set(rollerLen / 2 + 0.21, rollerR, 0);
+    crimper.add(knob);
+    crimper.position.set((CANDY.sealStart + CANDY.half) / 2, 0.021, 0);
+    crimper.userData.baseScale = 1;
+    crimper.userData.spinner = spinner;
+    crimper.userData.rollerR = rollerR;
     crimper.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(crimper);
     this.tools.crimper = crimper;
     crimper.visible = false;
-    this.addContactShadow(crimper, 1.8, 1.3, 0.38);
+    this.addContactShadow(crimper, 2.2, 1.3, 0.34);
 
-    // pinking shears
+    // pinking shears: narrow mint blades standing up-outward with green loops at the table,
+    // built from the reference tool's proportions and tilted by its own basis
     const shears = new THREE.Group();
-    const green = new THREE.MeshStandardMaterial({ color: 0x5fae3f, roughness: 0.45, metalness: 0.05 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0xa9d8d2, roughness: 0.35, metalness: 0.55 });
-    const blade = (sign) => {
+    const mint = new THREE.MeshStandardMaterial({ color: 0xa5ded5, roughness: 0.34, metalness: 0.12 });
+    const loopGreen = new THREE.MeshStandardMaterial({ color: 0x8fc94d, roughness: 0.42, metalness: 0.04 });
+    const screwSteel = new THREE.MeshStandardMaterial({ color: 0xc9d6d4, roughness: 0.34, metalness: 0.45 });
+    const bladeGeo = (() => {
+      const h = 0.16;
+      const L = 2.0;
+      const M = 0.157;
+      const y0 = 0.225;
+      const step = 0.099;
+      const count = Math.floor((L - y0 - M) / step);
+      const w = (e) => h * (1 - 0.38 * Math.pow(e / L, 2));
       const shape = new THREE.Shape();
-      shape.moveTo(0, 0);
-      shape.lineTo(0.1 * sign, 0.12);
-      shape.lineTo(0.08 * sign, 1.65);
-      shape.lineTo(0, 1.8);
-      shape.lineTo(-0.04 * sign, 1.6);
+      shape.moveTo(-h, M);
+      for (let i = 1; i <= count; i++) {
+        shape.lineTo(-h + (i % 2 ? -0.0455 : 0.0455), M + i * step);
+      }
+      const b = M + count * step;
+      shape.lineTo(-h, b + 0.032);
+      shape.quadraticCurveTo(-h + 0.008, L + 0.016, (-h + w(L)) / 2, L + 0.02);
+      shape.quadraticCurveTo(w(L), L, w(L - 0.16), L - 0.16);
+      for (let e = L - 0.29; e > M + 0.032; e -= 0.128) shape.lineTo(w(e), e);
+      shape.lineTo(w(M), M);
+      const q = Math.atan2(M, w(M));
+      shape.absarc(0, 0, 0.225, q, -Math.PI - Math.atan2(M, h), true);
       shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 2 });
-      const m = new THREE.Mesh(geo, steel);
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = sign * 0.09;
-      return m;
+      return new THREE.ExtrudeGeometry(shape, {
+        depth: 0.05, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 12,
+      });
+    })();
+    const loop = (cx, cy, rx, ry, tilt) => {
+      const g = new THREE.Group();
+      g.position.set(cx, cy, 0);
+      const tube = (rx + ry) * 0.11;
+      const m = new THREE.Mesh(new THREE.TorusGeometry((rx + ry) / 2 - tube, tube, 12, 40), loopGreen);
+      m.scale.set(rx / ry, 1, 1);
+      m.rotation.z = tilt;
+      g.add(m);
+      const sx = 0;
+      const sy = -0.12;
+      const dx = cx - sx;
+      const dy = cy - sy;
+      const len = Math.hypot(dx, dy) * 0.8;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.075, len, 0.05), loopGreen);
+      bar.position.set(sx + dx * 0.42, sy + dy * 0.42, 0);
+      bar.rotation.z = Math.atan2(-dx, dy);
+      g.add(bar);
+      return g;
     };
-    const bladeA = blade(1);
-    const bladeB = blade(-1);
-    shears.add(bladeA);
-    shears.add(bladeB);
-    shears.userData.blades = [bladeA, bladeB];
-    const handle = (sign) => {
-      const m = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 10, 32, Math.PI * 1.55), green);
-      m.position.set(sign * 0.19, 0.05, -0.22);
-      m.rotation.x = Math.PI / 2;
-      m.rotation.z = sign * 0.5;
-      return m;
+    const arm = (sign) => {
+      const g = new THREE.Group();
+      const blade = new THREE.Mesh(bladeGeo, mint);
+      blade.scale.x = sign;
+      blade.position.z = sign * 0.035;
+      g.add(blade);
+      g.add(loop(sign > 0 ? -0.55 : 0.47, sign > 0 ? -1.28 : -1.16, sign > 0 ? 0.3 : 0.24, sign > 0 ? 0.37 : 0.255, sign > 0 ? 0.38 : 0));
+      return g;
     };
-    shears.add(handle(1));
-    shears.add(handle(-1));
-    const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 20), steel);
-    pivot.position.set(0, 0.08, -0.05);
-    shears.add(pivot);
-    shears.position.set(3.4, 0.08, 2.0);
-    shears.rotation.y = -0.45;
-    shears.rotation.z = -0.15;
-    shears.userData.baseScale = 1.25;
+    const armA = arm(1);
+    const armB = arm(-1);
+    shears.add(armA);
+    shears.add(armB);
+    shears.userData.arms = [armA, armB];
+    const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.17, 24), screwSteel);
+    screw.rotation.x = Math.PI / 2;
+    shears.add(screw);
+    const baseQ = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(-0.795601620036366, 0.6058201566434628, 0),
+        new THREE.Vector3(0.6058201566434628, 0.795601620036366, 0),
+        new THREE.Vector3(0, 0, -1)
+      )
+    );
+    shears.userData.baseQ = baseQ;
+    shears.userData.flipQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI).multiply(baseQ);
+    shears.position.set(CANDY.half - CANDY.depth / 2, 1.37, 0);
+    shears.quaternion.copy(baseQ);
+    shears.userData.baseScale = 1;
     shears.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.scene.add(shears);
     this.tools.shears = shears;
     shears.visible = false;
-    this.addContactShadow(shears, 2.0, 1.6, 0.36);
+    this.addContactShadow(shears, 1.2, 1.0, 0.28);
   }
 
   resize() {
@@ -1289,8 +1563,8 @@ export class WishScene {
     let boxPos = new THREE.Vector3(3.45, 0, -3.35);
     let boxScale = 1.45;
     if (isCraft && idx >= paperIdx) {
-      boxPos.set(4.15, 0, -3.0);
-      boxScale = 1.5;
+      boxPos.set(4.4, 0, -3.2);
+      boxScale = 1.45;
     }
     if (isBox) {
       boxPos.set(0, 0, 0.2);
@@ -1320,28 +1594,38 @@ export class WishScene {
     if (isCraft && idx >= pinchIdx && idx <= boxIdx) candyScale = 1;
     if (isCraft && idx === rollIdx) candyScale = smoothstep(0.88, 0.99, progress);
     if (isBox) candyScale = 0.001;
-    const candyY = isCraft && idx === rollIdx ? 0.645 : 0.52;
-    const candyZ = isCraft && idx === rollIdx ? 1.8 : 0.15;
-    this.layout.candy = { scale: candyScale, pos: new THREE.Vector3(0, candyY, candyZ) };
-
-    // params
-    let pinch = 0;
-    let crimp = 0;
-    let cut = 0;
+    // the two ends are worked in turn, +x first, as in the reference
+    const sides = (p) => {
+      if (p <= 0) return [0, 0];
+      if (p >= 1) return [1, 1];
+      const r = easeInOut(p * 2);
+      const l = easeInOut((p - 0.5) * 2);
+      return [l, r];
+    };
+    let pinchL = 0;
+    let pinchR = 0;
+    let crimpL = 0;
+    let crimpR = 0;
+    let cutL = 0;
+    let cutR = 0;
     let sticker = 0;
-    if (idx > pinchIdx || idx === boxIdx) pinch = 1;
-    if (idx === pinchIdx) pinch = progress;
-    if (idx > crimpIdx || idx === boxIdx) crimp = 1;
-    if (idx === crimpIdx) crimp = progress;
-    if (idx > cutIdx || idx === boxIdx) cut = 1;
-    if (idx === cutIdx) cut = progress;
+    if (idx > pinchIdx || idx === boxIdx) { pinchL = 1; pinchR = 1; }
+    else if (idx === pinchIdx) [pinchL, pinchR] = sides(progress);
+    if (idx > crimpIdx || idx === boxIdx) { crimpL = 1; crimpR = 1; }
+    else if (idx === crimpIdx) [crimpL, crimpR] = sides(progress);
+    if (idx > cutIdx || idx === boxIdx) { cutL = 1; cutR = 1; }
+    else if (idx === cutIdx) [cutL, cutR] = sides(progress);
     if (idx > stickerIdx || idx === boxIdx) sticker = 1;
-    if (idx === stickerIdx) sticker = this.progress;
-    if (idx < pinchIdx) { pinch = 0; crimp = 0; cut = 0; sticker = 0; }
-    if (idx < crimpIdx) crimp = 0;
-    if (idx < cutIdx) cut = 0;
-    if (idx < stickerIdx) sticker = 0;
-    this.targetParams = { pinch, crimp, cut, sticker, roll: idx === rollIdx ? progress : 1 };
+    else if (idx === stickerIdx) sticker = this.progress;
+    if (idx < pinchIdx) sticker = 0;
+    this.targetParams = { pinchL, pinchR, crimpL, crimpR, cutL, cutR, sticker, roll: idx === rollIdx ? progress : 1 };
+
+    // the tube sits on the table; as it's pressed flat the candy settles onto it,
+    // so its middle rises out of the table and its sealed ends lie flush
+    const flatness = easeInOut(Math.min(pinchL, pinchR));
+    const candyY = isCraft && idx === rollIdx ? 1.047 : 1.047 + (0.015 - 1.047) * flatness;
+    const candyZ = isCraft && idx === rollIdx ? -(SHEET_H / 2) * (1 - easeInOut(progress)) : 0.15;
+    this.layout.candy = { scale: candyScale, pos: new THREE.Vector3(0, candyY, candyZ) };
 
     // lid open or closed
     this.lidTarget.open = !(this.mode === "lid");
@@ -1369,19 +1653,25 @@ export class WishScene {
         continue;
       }
       g.visible = true;
-      const cols = list.length <= 4 ? 2 : 3;
+      const cols = list.length === 1 ? 1 : list.length <= 4 ? 2 : 3;
       const rows = Math.ceil(list.length / cols);
       const col = i % cols;
       const row = Math.floor(i / cols);
-      const x = (col - (cols - 1) / 2) * (this.S * 0.42);
-      const z = (row - (rows - 1) / 2) * (this.S * 0.34);
+      const rowCount = Math.min(cols, list.length - row * cols);
+      const sc = list.length > 8 ? 0.82 : 1;
+      // keep the whole candy inside the walls at any turn: the turned body
+      // reaches at most half its length out from the centre
+      const reach = 0.46 * sc;
+      const lim = this.S / 2 - this.TH - reach - 0.015;
+      const inWall = (v) => Math.max(-lim, Math.min(lim, v));
+      const x = inWall((col - (rowCount - 1) / 2) * (this.S * 0.25));
+      const z = inWall((row - (rows - 1) / 2) * (this.S * 0.23));
       g.position.set(x, this.H * 0.84 + (i % 3) * 0.015, z);
       g.rotation.set(0, (i * 2.399) % TAU, 0.02);
       if (g.userData.material.map !== this.paperTextures[c.paper]) {
         g.userData.material.map = this.paperTextures[c.paper] || null;
         g.userData.material.needsUpdate = true;
       }
-      const sc = list.length > 8 ? 0.82 : 1;
       g.scale.setScalar(sc);
       g.userData.sticker.visible = c.sticker !== "none";
       if (c.sticker !== "none" && g.userData.stickerKey !== c.sticker) {
@@ -1452,6 +1742,10 @@ export class WishScene {
       lerpS(this.candy, this.layout.candy.scale);
       lerp3(this.candy, this.layout.candy.pos);
       this.candy.visible = this.candy.scale.x > 0.01;
+      if (this.candyShadow) {
+        this.candyShadow.position.y = 0.002 - this.candy.position.y;
+        this.candyShadow.material.opacity = 0.42 * smoothstep(0.35, 0.85, this.candy.scale.x);
+      }
     }
     if (this.layout.box) {
       lerpS(this.box, this.layout.box.scale);
@@ -1461,16 +1755,23 @@ export class WishScene {
     // candy params
     const tp = this.targetParams;
     let changed = false;
-    for (const key of ["pinch", "crimp", "cut", "sticker"]) {
-      const v = damp(this.candyParams[key], tp[key], 7, dt);
+    for (const key of ["pinchL", "pinchR", "crimpL", "crimpR", "cutL", "cutR", "sticker"]) {
+      const v = damp(this.candyParams[key], tp[key], key === "pinchL" || key === "pinchR" ? 9 : 12, dt);
       if (Math.abs(v - this.candyParams[key]) > 0.0005) changed = true;
       this.candyParams[key] = v;
     }
+    if (this.candyUniforms) {
+      this.candyUniforms.uCut.value.set(this.candyParams.cutL, this.candyParams.cutR);
+      this.candyUniforms.uCrimp.value.set(this.candyParams.crimpL, this.candyParams.crimpR);
+    }
     if (changed) {
       this.rebuildCandy();
-      this.stickerPlane.scale.setScalar(Math.max(0.001, this.candyParams.sticker));
-      this.stickerPlane.visible = this.stickerKey !== "none" && this.candyParams.sticker > 0.02;
     }
+    const stickerP = clamp(this.candyParams.sticker, 0, 1);
+    this.stickerPlane.scale.setScalar(1 + 0.18 * (1 - stickerP));
+    this.stickerPlane.position.set(0.01 * (1 - stickerP), 0.3 * (1 - stickerP), -0.02 * (1 - stickerP));
+    this.stickerPlane.rotation.set(0, (1 - stickerP) * 0.25, 0);
+    this.stickerPlane.visible = this.stickerKey !== "none" && stickerP > 0.005;
 
     // lid
     const open = this.lidTarget.open;
@@ -1503,41 +1804,36 @@ export class WishScene {
       glue.rotation.set(-0.03, -0.18, 0.04 + Math.sin(gp * 10) * 0.025);
     }
 
+    // each hand step works the +x end, then the -x end, like the reference
+    const sideAt = (p) => (p < 0.5 ? { side: 1, t: p * 2 } : { side: 0, t: (p - 0.5) * 2 });
+
     const crimper = this.tools.crimper;
     if (crimper && this.step === "crimp") {
-      const cp = ap;
-      let x = -2.12;
-      let press = 0;
-      if (cp < 0.16) {
-        const u = smoothstep(0, 0.16, cp);
-        x = 3.2 - 5.32 * u;
-      } else if (cp < 0.5) {
-        const u = (cp - 0.16) / 0.34;
-        press = (0.5 + 0.5 * Math.cos(u * TAU * 2)) * smoothstep(0, 0.1, u);
-      } else if (cp < 0.64) {
-        const u = smoothstep(0.5, 0.64, cp);
-        x = -2.12 + 4.24 * u;
-      } else {
-        x = 2.12;
-        const u = (cp - 0.64) / 0.36;
-        press = (0.5 + 0.5 * Math.cos(u * TAU * 2)) * smoothstep(0, 0.1, u);
-      }
-      crimper.position.set(x, 0.83 - 0.2 * press, 0.15);
-      crimper.rotation.set(0, 0, 0.03 + Math.sin(cp * 24) * 0.04 * press);
+      const { side, t } = sideAt(ap);
+      const tt = clamp(t, 0, 1);
+      const x = (side ? 1 : -1) * ((CANDY.sealStart + CANDY.half) / 2);
+      const z = -CANDY_CRIMP_Z + 2 * CANDY_CRIMP_Z * tt;
+      const press = smoothstep(0, 0.07, tt) * (1 - smoothstep(0.93, 1, tt));
+      crimper.position.set(x, 0.021 - 0.008 * press, z);
+      crimper.rotation.set(0, side ? 0 : Math.PI, 0);
+      if (crimper.userData.spinner) crimper.userData.spinner.rotation.x = -z / (crimper.userData.rollerR || 0.185);
     }
 
     const shears = this.tools.shears;
     if (shears && this.step === "cut") {
-      const sp = ap;
-      const snip = 0.5 + 0.5 * Math.sin(this.t * 17);
-      const blades = shears.userData.blades;
-      if (blades) {
-        blades[0].rotation.z = 0.05 + snip * 0.2;
-        blades[1].rotation.z = -0.05 - snip * 0.2;
+      const { side, t } = sideAt(ap);
+      const tt = clamp(t, 0, 1);
+      const open = 0.05 + 0.2 * (0.5 + 0.5 * Math.sin(tt * 3 * TAU));
+      const arms = shears.userData.arms;
+      if (arms) {
+        arms[0].rotation.y = open;
+        arms[1].rotation.y = -open;
       }
-      const move = smoothstep(0.44, 0.56, sp);
-      shears.position.set(-2.25 + 4.5 * move, 1.12 - snip * 0.05, 2.02);
-      shears.rotation.set(-0.3, -0.08, -0.05 + Math.sin(sp * 11) * 0.03);
+      const gx = CANDY.half - CANDY.depth / 2;
+      // the blades travel the length of the sealed end, +z down to -z
+      const tipZ = CANDY_CUT_Z - 2 * CANDY_CUT_Z * tt;
+      shears.position.set((side ? 1 : -1) * gx, 1.37, tipZ);
+      shears.quaternion.copy(side ? shears.userData.baseQ : shears.userData.flipQ);
     }
 
     this.updateMiniCandies();

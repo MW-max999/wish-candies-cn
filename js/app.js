@@ -427,14 +427,13 @@ function advanceStep() {
   renderAll();
 }
 
+const HAND_DURATION = { pinch: 1.1, crimp: 2.2, cut: 3.4 };
+
 function completeHand() {
   if (state.completing) return;
   const c = activeCandy();
   if (!isHand(c.step) || state.mode !== "craft") return;
   state.completing = true;
-  state.progress = 1;
-  syncScene();
-  renderActions();
   const step = c.step;
   if (step === "slip") sound.slip();
   else if (step === "glue") sound.glue();
@@ -443,12 +442,37 @@ function completeHand() {
   else if (step === "crimp") sound.crimp();
   else if (step === "cut") sound.snip();
   else if (step === "sticker") sound.sticker();
-  setTimeout(() => {
-    if (state.completing) {
+  renderActions();
+
+  const duration = HAND_DURATION[step];
+  if (!duration) {
+    state.progress = 1;
+    syncScene();
+    setTimeout(() => {
+      if (state.completing) {
+        state.completing = false;
+        advanceStep();
+      }
+    }, 420);
+    return;
+  }
+
+  // let the two ends be worked in turn at the reference's pace
+  const start = state.progress || 0;
+  const t0 = performance.now();
+  const animate = (now) => {
+    if (!state.completing) return;
+    const p = Math.min(1, start + (1 - start) * ((now - t0) / (duration * 1000)));
+    state.progress = p;
+    syncScene();
+    if (p < 1) {
+      requestAnimationFrame(animate);
+    } else {
       state.completing = false;
       advanceStep();
     }
-  }, 420);
+  };
+  requestAnimationFrame(animate);
 }
 
 /* ---------- pointer ---------- */
