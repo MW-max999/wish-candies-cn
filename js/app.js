@@ -1131,14 +1131,23 @@ function renderShare() {
     copy.className = "wc-button";
     copy.textContent = "复制";
     copy.addEventListener("click", async () => {
+      let ok = false;
       try {
         await navigator.clipboard.writeText(input.value);
+        ok = true;
       } catch {
-        input.select();
-        document.execCommand("copy");
+        try {
+          input.focus();
+          input.select();
+          input.setSelectionRange(0, input.value.length);
+          ok = document.execCommand("copy");
+        } catch {
+          ok = false;
+        }
       }
-      copy.textContent = "已复制";
-      setTimeout(() => (copy.textContent = "复制"), 1600);
+      copy.textContent = ok ? "已复制" : "请长按复制";
+      if (!ok) toast("长按链接选中后复制");
+      setTimeout(() => (copy.textContent = "复制"), ok ? 1600 : 2600);
     });
     url.append(input, copy);
     const actions = document.createElement("div");
