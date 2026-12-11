@@ -903,29 +903,32 @@ function payload() {
   return data;
 }
 
-/* Chat apps (WeChat especially) choke on very long links, so try to trade the
-   long #box= URL for a short one. This is best effort: when the service is
-   unreachable the full link is still generated and works everywhere. */
+/* Chat apps (WeChat especially) choke on very long links, so trade the
+   #box= URL for a short one. is.gd and v.gd keep the fragment (the payload
+   lives after the #), which most shorteners drop. Best effort: when the
+   service is unreachable the full link is still generated and works. */
 async function shortenLink(url) {
-  if (url.length < 900) return null;
-  try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 8000);
-    const res = await fetch("https://spoo.me/", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: "url=" + encodeURIComponent(url),
-      signal: ctl.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const short = typeof data.short_url === "string" ? data.short_url.trim() : "";
-    if (!/^https?:\/\/\S+$/.test(short)) return null;
-    return short.replace(/^http:\/\//i, "https://");
-  } catch {
-    return null;
+  if (url.length < 160) return null;
+  const services = [
+    (u) => `https://is.gd/create.php?format=json&url=${encodeURIComponent(u)}`,
+    (u) => `https://v.gd/create.php?format=json&url=${encodeURIComponent(u)}`,
+  ];
+  for (const build of services) {
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 8000);
+      const res = await fetch(build(url), { signal: ctl.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const short = typeof data.shorturl === "string" ? data.shorturl.trim() : "";
+      if (!/^https?:\/\/\S+$/.test(short)) continue;
+      return short.replace(/^http:\/\//i, "https://");
+    } catch {
+      // try the next service
+    }
   }
+  return null;
 }
 
 async function makeLink() {
