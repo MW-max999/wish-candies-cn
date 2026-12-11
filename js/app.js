@@ -42,6 +42,8 @@ const state = {
   linkShort: false,
   makingLink: false,
   linkStamp: null,
+  photoOmitted: false,
+  papersSwapped: false,
   ownPapers: [],
   readIndex: -1,
   draftWish: "",
@@ -91,6 +93,28 @@ const scene = new WishScene(stage, {
 });
 
 /* ---------- URL state ---------- */
+/* Browsers and chat apps give up on huge URLs: GitHub Pages answers 414 past
+   ~8000 characters, and is.gd refuses anything from 5000 characters up. Every
+   share link has to stay under this, photo and custom papers included. */
+const SHARE_URL_MAX = 4800;
+const PHOTO_TIERS = [
+  [240, 0.5],
+  [220, 0.48],
+  [200, 0.46],
+  [180, 0.44],
+  [160, 0.4],
+  [145, 0.36],
+  [130, 0.33],
+  [115, 0.3],
+  [100, 0.28],
+];
+const PAPER_TIERS = [
+  [300, 0.66],
+  [220, 0.56],
+  [170, 0.46],
+  [130, 0.38],
+];
+
 function bytesToBase64Url(bytes) {
   let bin = "";
   const chunk = 0x8000;
@@ -165,6 +189,78 @@ function shrinkPhotoDataUrl(dataUrl, max, quality) {
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
+}
+
+/* The lid crops the photo to a square, so share only the square that is
+   actually visible. That buys extra pixels at the same link size. */
+function squarePhotoDataUrl(dataUrl, size, quality) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const side = Math.min(img.width, img.height);
+        const target = Math.max(1, Math.min(size, side));
+        const c = document.createElement("canvas");
+        c.width = target;
+        c.height = target;
+        c.getContext("2d").drawImage(
+          img,
+          (img.width - side) / 2,
+          (img.height - side) / 2,
+          side,
+          side,
+          0,
+          0,
+          target,
+          target,
+        );
+        let out = c.toDataURL("image/webp", quality);
+        if (!out.startsWith("data:image/webp")) out = c.toDataURL("image/jpeg", quality);
+        resolve(out);
+      } catch {
+        resolve("");
+      }
+    };
+    img.onerror = () => resolve("");
+    img.src = dataUrl;
+  });
+}
+
+async function shrinkPapers(max, quality) {
+  const remap = {};
+  const papers = [];
+  for (const p of state.ownPapers) {
+    const small = await shrinkPhotoDataUrl(p.data, max, quality);
+    remap[p.key] = ownKey(small);
+    papers.push(small);
+  }
+  return { remap, papers };
+}
+
+/* Custom papers are the other thing that can blow a link up. Try a few
+   smaller copies, and if none fit fall back to a built-in paper so the wishes
+   still travel. */
+async function fitPapers(data, limit) {
+  if (!data.papers.length) return { data, dropped: false };
+  for (const [max, quality] of PAPER_TIERS) {
+    const { remap, papers } = await shrinkPapers(max, quality);
+    const next = {
+      ...data,
+      papers,
+      candies: data.candies.map((c) => (remap[c.paper] ? { ...c, paper: remap[c.paper] } : c)),
+    };
+    if ((await encodePayload(next)).length <= Math.max(limit, 1)) return { data: next, dropped: false };
+  }
+  return {
+    data: {
+      ...data,
+      papers: [],
+      candies: data.candies.map((c) =>
+        c.paper && c.paper.startsWith("own-") ? { ...c, paper: "candy-stripes" } : c,
+      ),
+    },
+    dropped: true,
+  };
 }
 
 async function loadFromHash() {
@@ -933,26 +1029,40 @@ async function shortenLink(url) {
 
 async function makeLink() {
   state.makingLink = true;
+  state.photoOmitted = false;
+  state.papersSwapped = false;
   renderShare();
   try {
-    const data = payload();
-    if (data.photo) data.photo = await shrinkPhotoDataUrl(data.photo, 360, 0.7);
-    if (data.papers.length) {
-      // custom papers are shuttled through the link too; re-encode them lighter
-      // and remap the candy keys to the new bytes
-      const remap = {};
-      const papers = [];
-      for (const p of state.ownPapers) {
-        const small = await shrinkPhotoDataUrl(p.data, 560, 0.78);
-        const key = ownKey(small);
-        remap[p.key] = key;
-        papers.push(small);
-      }
-      data.papers = papers;
-      data.candies = data.candies.map((c) => (remap[c.paper] ? { ...c, paper: remap[c.paper] } : c));
-    }
-    const encoded = await encodePayload(data);
     const base = location.href.split("#")[0];
+    const budget = SHARE_URL_MAX - base.length - 5; // room for "#box="
+    const data = payload();
+    const photo = data.photo;
+
+    if (data.papers.length) {
+      const fitted = await fitPapers(data, budget - (photo ? 1200 : 0));
+      Object.assign(data, fitted.data);
+      state.papersSwapped = fitted.dropped;
+    }
+
+    // measure the box first, then give the photo whatever room is left
+    delete data.photo;
+    let encoded = await encodePayload(data);
+    if (photo) {
+      let chosen = "";
+      for (const [size, quality] of PHOTO_TIERS) {
+        const small = await squarePhotoDataUrl(photo, size, quality);
+        if (!small) break;
+        const attempt = await encodePayload({ ...data, photo: small });
+        if (attempt.length <= budget) {
+          chosen = small;
+          encoded = attempt;
+          break;
+        }
+      }
+      if (chosen) data.photo = chosen;
+      else state.photoOmitted = true;
+    }
+
     state.fullLink = `${base}#box=${encoded}`;
     // don't waste a request on local previews, short links there would be useless
     const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -1064,7 +1174,7 @@ function renderShare() {
       });
       actions.appendChild(toggle);
     }
-    if (state.linkStamp !== JSON.stringify(payload())) {
+    if (state.linkStamp !== JSON.stringify(payload()) || !state.linkShort) {
       const remade = document.createElement("button");
       remade.type = "button";
       remade.className = "wc-link";
@@ -1075,11 +1185,21 @@ function renderShare() {
     done.append(url, actions);
     const note = document.createElement("p");
     note.className = "wc-share-note";
-    note.textContent = state.linkShort
-      ? "已经换成短链接，微信里可以直接粘贴；打开后会跳回这盒糖果。"
-      : state.design.photo
-        ? "链接已压缩，会带上愿望、糖纸和盒子的样子；盖子上的照片会稍微小一点。"
-        : "链接已压缩，会带上愿望、糖纸和盒子的样子。";
+    if (state.photoOmitted) {
+      note.textContent = "照片太大，这条链接里放不下，已经先用没有照片的版本；换一张小一点的照片再生成就能带上。";
+    } else if (state.papersSwapped) {
+      note.textContent = "自定义糖纸太大，这条链接里先用普通糖纸代替，愿望和糖果都还在。";
+    } else if (state.linkShort) {
+      note.textContent = "已经换成短链接，微信里可以直接粘贴；打开后会跳回这盒糖果。";
+    } else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      note.textContent = "本地预览的链接只能在这台电脑打开；发布到 GitHub Pages 后才能换成短链接分享。";
+    } else if (state.fullLink && state.fullLink.length > 7800) {
+      note.textContent = "链接还是太长，微信里可能打不开；把盒盖照片删掉或换小一点，再点“重新生成”。";
+    } else {
+      note.textContent = state.design.photo
+        ? "短链接服务暂时没响应，这是完整链接；盖子上的照片已经压小，稍后点“重新生成”再试一次。"
+        : "短链接服务暂时没响应，这是完整链接，比较长；稍后点“重新生成”再试一次。";
+    }
     done.appendChild(note);
     wrap.appendChild(done);
   }
