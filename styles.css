@@ -723,3 +723,108 @@ html, body { background: #fff; }
   .wc-hint, .wc-go { animation: none !important; }
   .wc-read-candy, .wc-read-half, .wc-read-paper { transition: none !important; }
 }
+
+/* ---------- passcode gate ---------- */
+.wc-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(90% 70% at 50% 0%, #fffdf8 0%, rgba(255, 253, 248, 0) 62%),
+    radial-gradient(120% 100% at 50% 110%, #efd9bd 0%, rgba(239, 217, 189, 0) 62%),
+    #f8efe1;
+  color: #111114;
+  font: 13px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+html:not(.wc-unlocked) .wc-gate { display: grid; }
+html:not(.wc-unlocked) body { overflow: hidden; }
+.wc-gate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("assets/paper-grain.webp") center / 280px repeat;
+  opacity: 0.18;
+  pointer-events: none;
+}
+.wc-gate-card {
+  position: relative;
+  width: min(92vw, 392px);
+  padding: 38px 30px 26px;
+  border-radius: 24px;
+  border: 1px solid rgba(120, 80, 40, 0.13);
+  background: #fffdf8;
+  box-shadow: 0 34px 70px -34px rgba(92, 56, 20, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  text-align: center;
+}
+.wc-gate-card::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 94px;
+  height: 22px;
+  border-radius: 3px;
+  transform: translateX(-50%) rotate(-2deg);
+  background: repeating-linear-gradient(90deg, rgba(240, 176, 198, 0.9) 0 8px, rgba(255, 228, 236, 0.92) 8px 16px);
+  box-shadow: 0 2px 5px rgba(92, 56, 20, 0.12);
+  opacity: 0.9;
+  pointer-events: none;
+}
+.wc-gate-candy { display: block; width: 44px; height: 44px; margin: 0 auto 10px; filter: drop-shadow(0 7px 10px rgba(198, 78, 118, 0.16)); }
+.wc-gate-kicker { margin: 0; color: #c26783; font-size: 11px; font-weight: 600; letter-spacing: 0.28em; text-indent: 0.28em; }
+.wc-gate h1 { margin: 8px 0 8px; font: 400 32px/1.15 "Ma Shan Zheng", "KaiTi", "STKaiti", cursive; letter-spacing: 0.04em; }
+.wc-gate-copy { margin: 0 auto 22px; max-width: 17em; color: rgba(17, 17, 20, 0.55); font-size: 13px; line-height: 1.75; }
+.wc-gate-row { display: flex; justify-content: center; gap: 8px; }
+.wc-gate-code {
+  width: 150px;
+  height: 52px;
+  padding: 0 0 0 0.5em;
+  border: 1px solid rgba(17, 17, 20, 0.16);
+  border-radius: 12px;
+  background: #fff;
+  color: #111114;
+  font: 600 22px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.5em;
+  text-align: center;
+  text-indent: 0.5em;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.wc-gate-code::placeholder { color: rgba(17, 17, 20, 0.2); letter-spacing: 0.35em; }
+.wc-gate-code:focus { outline: none; border-color: rgba(17, 17, 20, 0.55); box-shadow: 0 0 0 3px rgba(17, 17, 20, 0.07); }
+.wc-gate-go {
+  height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 12px;
+  background: #111114;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+.wc-gate-go:hover { background: #000; }
+.wc-gate-go:active { transform: scale(0.97); }
+.wc-gate-error { min-height: 20px; margin: 10px 0 0; color: #c05656; font-size: 12px; }
+.wc-gate-foot { margin: 14px 0 0; color: rgba(17, 17, 20, 0.38); font-size: 11px; letter-spacing: 0.04em; }
+.wc-gate[data-out="1"] { opacity: 0; pointer-events: none; transition: opacity 0.34s ease; }
+.wc-gate.wc-shake .wc-gate-card { animation: wc-gate-shake 0.38s ease; }
+@keyframes wc-gate-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+@media (max-width: 520px) {
+  .wc-gate-card { padding: 34px 22px 22px; }
+  .wc-gate h1 { font-size: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wc-gate, .wc-gate-card { transition: none !important; animation: none !important; }
+}

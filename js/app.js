@@ -1328,7 +1328,66 @@ async function addOwnPaper(file) {
 }
 
 /* ---------- init ---------- */
+const GATE_CODE = "0316";
+const GATE_KEY = "wc-gate-v1";
+
+function gateUnlocked() {
+  try {
+    return sessionStorage.getItem(GATE_KEY) === "ok";
+  } catch {
+    return document.documentElement.classList.contains("wc-unlocked");
+  }
+}
+
+function passGate() {
+  const gate = $("#gate");
+  if (!gate) return Promise.resolve();
+  if (gateUnlocked()) {
+    document.documentElement.classList.add("wc-unlocked");
+    gate.remove();
+    return Promise.resolve();
+  }
+  const form = $("#gateForm");
+  const code = $("#gateCode");
+  const err = $("#gateError");
+  app.setAttribute("inert", "");
+  code.addEventListener("input", () => {
+    code.value = code.value.replace(/\D/g, "").slice(0, 4);
+    err.textContent = "";
+  });
+  setTimeout(() => {
+    try {
+      code.focus({ preventScroll: true });
+    } catch (e) {}
+  }, 80);
+  return new Promise((resolve) => {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const value = code.value.replace(/\D/g, "");
+      if (value !== GATE_CODE) {
+        err.textContent = value ? "暗号不对，再试一次。" : "请输入四位数字。";
+        gate.classList.remove("wc-shake");
+        void gate.offsetWidth;
+        gate.classList.add("wc-shake");
+        setTimeout(() => gate.classList.remove("wc-shake"), 420);
+        code.select();
+        return;
+      }
+      try {
+        sessionStorage.setItem(GATE_KEY, "ok");
+      } catch (e) {}
+      document.documentElement.classList.add("wc-unlocked");
+      app.removeAttribute("inert");
+      gate.setAttribute("data-out", "1");
+      gate.setAttribute("aria-hidden", "true");
+      setTimeout(() => gate.remove(), 420);
+      resolve();
+    });
+  });
+}
+
 async function init() {
+  await passGate();
   const fromHash = await loadFromHash();
   if (fromHash) {
     for (const p of state.ownPapers) await scene.registerPaper(p.key, p.data);

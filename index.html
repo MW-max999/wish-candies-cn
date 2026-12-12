@@ -6,6 +6,13 @@
   <title>愿望糖果 · 把愿望包进纸糖果里</title>
   <meta name="description" content="在纸条上写下愿望，把它卷起来，再用纸亲手做一颗糖果：涂胶、卷起、捏紧、压褶、剪边。把糖果装满一盒送出去，对方会一颗颗撕开，读到你的愿望。">
   <meta name="theme-color" content="#fcfcfb">
+  <script>
+    try {
+      if (sessionStorage.getItem("wc-gate-v1") === "ok") {
+        document.documentElement.classList.add("wc-unlocked");
+      }
+    } catch (e) {}
+  </script>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -150,6 +157,21 @@
       </div>
     </div>
   </main>
+
+  <div class="wc-gate" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <form class="wc-gate-card" id="gateForm" autocomplete="off">
+      <img class="wc-gate-candy" src="assets/candy.svg" alt="" width="44" height="44">
+      <p class="wc-gate-kicker">愿望糖果</p>
+      <h1 id="gateTitle">先对一下暗号</h1>
+      <p class="wc-gate-copy">这是一盒只给特定的人准备的糖果。<br>输入四位数字，打开盒子。</p>
+      <div class="wc-gate-row">
+        <input class="wc-gate-code" id="gateCode" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="····" aria-label="四位数字暗号" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <button class="wc-gate-go" type="submit">打开</button>
+      </div>
+      <p class="wc-gate-error" id="gateError" role="status" aria-live="polite"></p>
+      <p class="wc-gate-foot">暗号由送你糖果的人告诉你</p>
+    </form>
+  </div>
 
   <script type="module" src="js/app.js"></script>
 </body>
