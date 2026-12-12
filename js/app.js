@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261212a";
-import { stickerDataURL } from "./stickers.js?v=20261212a";
-import { Sound } from "./audio.js?v=20261212a";
-import { WishScene } from "./scene.js?v=20261212a";
+} from "./data.js?v=20261212b";
+import { stickerDataURL } from "./stickers.js?v=20261212b";
+import { Sound } from "./audio.js?v=20261212b";
+import { WishScene } from "./scene.js?v=20261212b";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -160,7 +160,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212a");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212b");
   return fflatePromise;
 }
 
@@ -1389,21 +1389,19 @@ async function addOwnPaper(file) {
 }
 
 /* ---------- init ---------- */
+/* The gate normally lives in index.html so a cached module cannot break it.
+   This copy only runs for an older cached page that has no inline wiring. */
 const GATE_CODE = "0316";
 const GATE_KEY = "wc-gate-v1";
 
-function gateUnlocked() {
-  try {
-    return sessionStorage.getItem(GATE_KEY) === "ok";
-  } catch {
-    return document.documentElement.classList.contains("wc-unlocked");
-  }
-}
-
-function passGate() {
+function legacyGate() {
   const gate = $("#gate");
   if (!gate) return Promise.resolve();
-  if (gateUnlocked()) {
+  let open = false;
+  try {
+    open = sessionStorage.getItem(GATE_KEY) === "ok";
+  } catch (e) {}
+  if (open) {
     document.documentElement.classList.add("wc-unlocked");
     gate.remove();
     return Promise.resolve();
@@ -1448,7 +1446,8 @@ function passGate() {
 }
 
 async function init() {
-  await passGate();
+  if (window.__wcGate) await window.__wcGate;
+  else await legacyGate();
   const fromHash = await loadFromHash();
   if (fromHash) {
     for (const p of state.ownPapers) await scene.registerPaper(p.key, p.data);
