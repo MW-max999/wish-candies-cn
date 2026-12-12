@@ -72,6 +72,8 @@ function toast(message) {
 const scene = new WishScene(stage, {
   sound,  onReady: async () => {
     app.dataset.ready = "1";
+    const loading = $("#stageLoading");
+    if (loading) setTimeout(() => loading.remove(), 700);
     try {
       await document.fonts.load('64px "Ma Shan Zheng"');
       await document.fonts.ready;
