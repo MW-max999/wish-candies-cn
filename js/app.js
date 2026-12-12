@@ -72,8 +72,6 @@ function toast(message) {
 const scene = new WishScene(stage, {
   sound,  onReady: async () => {
     app.dataset.ready = "1";
-    const loading = $("#stageLoading");
-    if (loading) setTimeout(() => loading.remove(), 700);
     try {
       await document.fonts.load('64px "Ma Shan Zheng"');
       await document.fonts.ready;
@@ -83,8 +81,6 @@ const scene = new WishScene(stage, {
     syncScene();
   },
   onFail: () => {
-    const loading = $("#stageLoading");
-    if (loading) loading.remove();
     stage.innerHTML =
       '<div class="wc-fail"><p>3D 场景没能启动。换一个浏览器（Safari 或 Chrome）再打开试试，或者点下面重试。</p><button type="button">重试</button></div>';
     const retry = stage.querySelector("button");
