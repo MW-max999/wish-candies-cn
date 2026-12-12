@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261212b";
-import { stickerDataURL } from "./stickers.js?v=20261212b";
-import { Sound } from "./audio.js?v=20261212b";
-import { WishScene } from "./scene.js?v=20261212b";
+} from "./data.js?v=20261212c";
+import { stickerDataURL } from "./stickers.js?v=20261212c";
+import { Sound } from "./audio.js?v=20261212c";
+import { WishScene } from "./scene.js?v=20261212c";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -160,7 +160,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212b");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212c");
   return fflatePromise;
 }
 
@@ -1038,31 +1038,56 @@ function payload() {
 }
 
 /* Chat apps (WeChat especially) choke on very long links, so trade the
-   #box= URL for a short one. is.gd keeps the fragment (the payload lives
-   after the #) and redirects straight to the page. v.gd is deliberately
-   not used: it is is.gd's "safe preview" twin and always shows a warning
-   page with the whole base64 payload on it, which looks like garbled text
-   to the person receiving the link. When is.gd is down the full link is
-   still generated and works, and the note under it says to try again. */
+   #box= URL for a short one. spoo.me comes first because it is reachable
+   from mainland China without a VPN far more often than is.gd; is.gd and
+   v.gd are fallbacks (v.gd shows a preview page, so it is last). When every
+   service fails the full link is still generated and works, and the note
+   under it says to try again. */
 const shortLinkCache = new Map();
 
-async function requestShortLink(url) {
+function cleanShort(value) {
+  const short = typeof value === "string" ? value.trim() : "";
+  if (!/^https?:\/\/\S+$/.test(short)) return null;
+  return short.replace(/^http:\/\//i, "https://");
+}
+
+async function fetchJson(url, options, ms) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 8000);
+  const timer = setTimeout(() => ctl.abort(), ms);
   try {
-    const res = await fetch(`https://is.gd/create.php?format=json&url=${encodeURIComponent(url)}`, {
-      signal: ctl.signal,
-    });
+    const res = await fetch(url, { ...options, signal: ctl.signal });
     if (!res.ok) return null;
-    const data = await res.json();
-    const short = typeof data.shorturl === "string" ? data.shorturl.trim() : "";
-    if (!/^https?:\/\/\S+$/.test(short)) return null;
-    return short.replace(/^http:\/\//i, "https://");
+    return await res.json();
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function requestShortLink(url) {
+  const spoo = await fetchJson(
+    "https://spoo.me/",
+    {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: "url=" + encodeURIComponent(url),
+    },
+    9000
+  );
+  const viaSpoo = cleanShort(spoo && spoo.short_url);
+  if (viaSpoo) return viaSpoo;
+
+  for (const host of ["is.gd", "v.gd"]) {
+    const data = await fetchJson(
+      `https://${host}/create.php?format=json&url=${encodeURIComponent(url)}`,
+      {},
+      8000
+    );
+    const short = cleanShort(data && data.shorturl);
+    if (short) return short;
+  }
+  return null;
 }
 
 async function shortenLink(url) {
