@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261212c";
-import { stickerDataURL } from "./stickers.js?v=20261212c";
-import { Sound } from "./audio.js?v=20261212c";
-import { WishScene } from "./scene.js?v=20261212c";
+} from "./data.js?v=20261212d";
+import { stickerDataURL } from "./stickers.js?v=20261212d";
+import { Sound } from "./audio.js?v=20261212d";
+import { WishScene } from "./scene.js?v=20261212d";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -160,7 +160,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212c");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212d");
   return fflatePromise;
 }
 
@@ -1038,11 +1038,10 @@ function payload() {
 }
 
 /* Chat apps (WeChat especially) choke on very long links, so trade the
-   #box= URL for a short one. spoo.me comes first because it is reachable
-   from mainland China without a VPN far more often than is.gd; is.gd and
-   v.gd are fallbacks (v.gd shows a preview page, so it is last). When every
-   service fails the full link is still generated and works, and the note
-   under it says to try again. */
+   #box= URL for a spoo.me short one. is.gd/v.gd are not used: is.gd is
+   blocked on many mainland China networks and v.gd intercepts every visit
+   with a preview page full of base64. When spoo.me is unreachable the app
+   keeps a usable direct link instead (see makeLink). */
 const shortLinkCache = new Map();
 
 function cleanShort(value) {
@@ -1051,43 +1050,24 @@ function cleanShort(value) {
   return short.replace(/^http:\/\//i, "https://");
 }
 
-async function fetchJson(url, options, ms) {
+async function requestShortLink(url) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), ms);
+  const timer = setTimeout(() => ctl.abort(), 10000);
   try {
-    const res = await fetch(url, { ...options, signal: ctl.signal });
+    const res = await fetch("https://spoo.me/", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: "url=" + encodeURIComponent(url),
+      signal: ctl.signal,
+    });
     if (!res.ok) return null;
-    return await res.json();
+    const data = await res.json();
+    return cleanShort(data && data.short_url);
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
-}
-
-async function requestShortLink(url) {
-  const spoo = await fetchJson(
-    "https://spoo.me/",
-    {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-      body: "url=" + encodeURIComponent(url),
-    },
-    9000
-  );
-  const viaSpoo = cleanShort(spoo && spoo.short_url);
-  if (viaSpoo) return viaSpoo;
-
-  for (const host of ["is.gd", "v.gd"]) {
-    const data = await fetchJson(
-      `https://${host}/create.php?format=json&url=${encodeURIComponent(url)}`,
-      {},
-      8000
-    );
-    const short = cleanShort(data && data.shorturl);
-    if (short) return short;
-  }
-  return null;
 }
 
 async function shortenLink(url) {
@@ -1146,6 +1126,18 @@ async function makeLink() {
     // don't waste a request on local previews, short links there would be useless
     state.link = (isLocal ? null : await shortenLink(state.fullLink)) || state.fullLink;
     state.linkShort = state.link !== state.fullLink;
+    // If no shortener answered, a 4–5k photo link is unusable in chat apps.
+    // Drop the lid photo so the direct GitHub Pages link stays pasteable.
+    if (!state.linkShort && !isLocal && data.photo && state.fullLink.length > 1200) {
+      const plain = { ...data };
+      delete plain.photo;
+      const plainEncoded = await encodePayload(plain);
+      if (plainEncoded.length < encoded.length) {
+        state.fullLink = `${base}#box=${plainEncoded}`;
+        state.link = state.fullLink;
+        state.photoOmitted = true;
+      }
+    }
     state.linkStamp = JSON.stringify(payload());
   } catch (err) {
     console.warn(err);
@@ -1163,7 +1155,9 @@ async function makeLink() {
         ? "短链接已生成"
         : isLocal
           ? "分享链接已生成"
-          : "短链接服务没响应，先用完整链接"
+          : state.photoOmitted
+            ? "短链接没响应，已换成不带照片的直链"
+            : "短链接服务没响应，先用完整链接"
   );
 }
 
@@ -1281,7 +1275,8 @@ function renderShare() {
     const note = document.createElement("p");
     note.className = "wc-share-note";
     if (state.photoOmitted) {
-      note.textContent = "照片太大，这条链接里放不下，已经先用没有照片的版本；换一张小一点的照片再生成就能带上。";
+      note.textContent =
+        "短链接服务没响应，这次先把盒盖照片去掉了，换成一条在国内也能直接打开的链接；网络好的时候点“重新生成”就能带上照片。";
     } else if (state.papersSwapped) {
       note.textContent = "自定义糖纸太大，这条链接里先用普通糖纸代替，愿望和糖果都还在。";
     } else if (state.linkShort) {
