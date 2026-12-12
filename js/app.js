@@ -1049,7 +1049,7 @@ async function makeLink() {
   const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   renderShare();
   try {
-    const base = location.href.split("#")[0];
+    const base = location.origin + location.pathname;
     const budget = SHARE_URL_MAX - base.length - 5; // room for "#box="
     const data = payload();
     const photo = data.photo;
