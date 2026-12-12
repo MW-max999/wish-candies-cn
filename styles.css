@@ -86,6 +86,12 @@ html, body { background: #fff; }
   font-weight: 600;
   cursor: pointer;
 }
+.wc-fail-detail {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: rgba(23, 23, 27, 0.32);
+  word-break: break-word;
+}
 
 .wc .wc-stage {
   position: absolute;

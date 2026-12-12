@@ -80,11 +80,25 @@ const scene = new WishScene(stage, {
     scene.setWish(activeCandy().wish || "");
     syncScene();
   },
-  onFail: () => {
-    stage.innerHTML =
-      '<div class="wc-fail"><p>3D 场景没能启动。换一个浏览器（Safari 或 Chrome）再打开试试，或者点下面重试。</p><button type="button">重试</button></div>';
-    const retry = stage.querySelector("button");
-    if (retry) retry.addEventListener("click", () => location.reload());
+  onFail: (err) => {
+    const box = document.createElement("div");
+    box.className = "wc-fail";
+    const copy = document.createElement("p");
+    copy.textContent = "3D 场景没能启动。换一个浏览器（Safari 或 Chrome）再打开试试，或者点下面重试。";
+    box.appendChild(copy);
+    if (err && err.message) {
+      const detail = document.createElement("p");
+      detail.className = "wc-fail-detail";
+      detail.textContent = String(err.message).slice(0, 120);
+      box.appendChild(detail);
+    }
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "重试";
+    retry.addEventListener("click", () => location.reload());
+    box.appendChild(retry);
+    stage.innerHTML = "";
+    stage.appendChild(box);
   },
   onCandyPick: (index) => {
     if (state.mode === "box") openRead(index);
