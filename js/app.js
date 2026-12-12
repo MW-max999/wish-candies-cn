@@ -1000,28 +1000,43 @@ function payload() {
 }
 
 /* Chat apps (WeChat especially) choke on very long links, so trade the
-   #box= URL for a short one. is.gd and v.gd keep the fragment (the payload
-   lives after the #), which most shorteners drop. Best effort: when the
-   service is unreachable the full link is still generated and works. */
+   #box= URL for a short one. is.gd keeps the fragment (the payload lives
+   after the #) and redirects straight to the page. v.gd is deliberately
+   not used: it is is.gd's "safe preview" twin and always shows a warning
+   page with the whole base64 payload on it, which looks like garbled text
+   to the person receiving the link. When is.gd is down the full link is
+   still generated and works, and the note under it says to try again. */
+const shortLinkCache = new Map();
+
+async function requestShortLink(url) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const res = await fetch(`https://is.gd/create.php?format=json&url=${encodeURIComponent(url)}`, {
+      signal: ctl.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const short = typeof data.shorturl === "string" ? data.shorturl.trim() : "";
+    if (!/^https?:\/\/\S+$/.test(short)) return null;
+    return short.replace(/^http:\/\//i, "https://");
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function shortenLink(url) {
   if (url.length < 160) return null;
-  const services = [
-    (u) => `https://is.gd/create.php?format=json&url=${encodeURIComponent(u)}`,
-    (u) => `https://v.gd/create.php?format=json&url=${encodeURIComponent(u)}`,
-  ];
-  for (const build of services) {
-    try {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 8000);
-      const res = await fetch(build(url), { signal: ctl.signal });
-      clearTimeout(timer);
-      if (!res.ok) continue;
-      const data = await res.json();
-      const short = typeof data.shorturl === "string" ? data.shorturl.trim() : "";
-      if (!/^https?:\/\/\S+$/.test(short)) continue;
-      return short.replace(/^http:\/\//i, "https://");
-    } catch {
-      // try the next service
+  const hit = shortLinkCache.get(url);
+  if (hit) return hit;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt) await new Promise((r) => setTimeout(r, 900));
+    const short = await requestShortLink(url);
+    if (short) {
+      shortLinkCache.set(url, short);
+      return short;
     }
   }
   return null;
@@ -1031,6 +1046,7 @@ async function makeLink() {
   state.makingLink = true;
   state.photoOmitted = false;
   state.papersSwapped = false;
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   renderShare();
   try {
     const base = location.href.split("#")[0];
@@ -1065,7 +1081,6 @@ async function makeLink() {
 
     state.fullLink = `${base}#box=${encoded}`;
     // don't waste a request on local previews, short links there would be useless
-    const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     state.link = (isLocal ? null : await shortenLink(state.fullLink)) || state.fullLink;
     state.linkShort = state.link !== state.fullLink;
     state.linkStamp = JSON.stringify(payload());
@@ -1078,7 +1093,15 @@ async function makeLink() {
     state.makingLink = false;
   }
   renderShare();
-  toast(state.link ? (state.linkShort ? "短链接已生成" : "分享链接已生成") : "生成链接失败，请再试一次");
+  toast(
+    !state.link
+      ? "生成链接失败，请再试一次"
+      : state.linkShort
+        ? "短链接已生成"
+        : isLocal
+          ? "分享链接已生成"
+          : "短链接服务没响应，先用完整链接"
+  );
 }
 
 function renderShare() {
