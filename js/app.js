@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261212e";
-import { stickerDataURL } from "./stickers.js?v=20261212e";
-import { Sound } from "./audio.js?v=20261212e";
-import { WishScene } from "./scene.js?v=20261212e";
+} from "./data.js?v=20261212f";
+import { stickerDataURL } from "./stickers.js?v=20261212f";
+import { Sound } from "./audio.js?v=20261212f";
+import { WishScene } from "./scene.js?v=20261212f";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -39,11 +39,11 @@ const state = {
   viewer: false,
   link: null,
   fullLink: null,
-  linkShort: false,
   makingLink: false,
   linkStamp: null,
   photoOmitted: false,
   papersSwapped: false,
+  shareNoPhoto: true,
   ownPapers: [],
   readIndex: -1,
   draftWish: "",
@@ -110,9 +110,8 @@ const scene = new WishScene(stage, {
 });
 
 /* ---------- URL state ---------- */
-/* Browsers and chat apps give up on huge URLs: GitHub Pages answers 414 past
-   ~8000 characters, and is.gd refuses anything from 5000 characters up. Every
-   share link has to stay under this, photo and custom papers included. */
+/* Browsers and chat apps give up on huge URLs, so the whole share link stays
+   under this even when the lid photo and custom papers are included. */
 const SHARE_URL_MAX = 4800;
 const PHOTO_TIERS = [
   [240, 0.5],
@@ -160,7 +159,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212e");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212f");
   return fflatePromise;
 }
 
@@ -1037,53 +1036,10 @@ function payload() {
   return data;
 }
 
-/* Chat apps (WeChat especially) choke on very long links, so trade the
-   #box= URL for a spoo.me short one. is.gd/v.gd are not used: is.gd is
-   blocked on many mainland China networks and v.gd intercepts every visit
-   with a preview page full of base64. When spoo.me is unreachable the app
-   keeps a usable direct link instead (see makeLink). */
-const shortLinkCache = new Map();
-
-function cleanShort(value) {
-  const short = typeof value === "string" ? value.trim() : "";
-  if (!/^https?:\/\/\S+$/.test(short)) return null;
-  return short.replace(/^http:\/\//i, "https://");
-}
-
-async function requestShortLink(url) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 10000);
-  try {
-    const res = await fetch("https://spoo.me/", {
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-      body: "url=" + encodeURIComponent(url),
-      signal: ctl.signal,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return cleanShort(data && data.short_url);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function shortenLink(url) {
-  if (url.length < 160) return null;
-  const hit = shortLinkCache.get(url);
-  if (hit) return hit;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (attempt) await new Promise((r) => setTimeout(r, 900));
-    const short = await requestShortLink(url);
-    if (short) {
-      shortLinkCache.set(url, short);
-      return short;
-    }
-  }
-  return null;
-}
+/* No third-party shortener: free short domains are blocked or slow on many
+   mainland China networks, and a dead short link is worse than a long one.
+   The full GitHub Pages link is generated instead; the recipient can still
+   open it after pasting. The lid photo can be left out to keep it shorter. */
 
 async function makeLink() {
   state.makingLink = true;
@@ -1095,7 +1051,7 @@ async function makeLink() {
     const base = location.origin + location.pathname;
     const budget = SHARE_URL_MAX - base.length - 5; // room for "#box="
     const data = payload();
-    const photo = data.photo;
+    const photo = state.shareNoPhoto ? "" : data.photo;
     // measure the box first, then give the photo whatever room is left
     delete data.photo;
 
@@ -1123,42 +1079,17 @@ async function makeLink() {
     }
 
     state.fullLink = `${base}#box=${encoded}`;
-    // don't waste a request on local previews, short links there would be useless
-    state.link = (isLocal ? null : await shortenLink(state.fullLink)) || state.fullLink;
-    state.linkShort = state.link !== state.fullLink;
-    // If no shortener answered, a 4–5k photo link is unusable in chat apps.
-    // Drop the lid photo so the direct GitHub Pages link stays pasteable.
-    if (!state.linkShort && !isLocal && data.photo && state.fullLink.length > 1200) {
-      const plain = { ...data };
-      delete plain.photo;
-      const plainEncoded = await encodePayload(plain);
-      if (plainEncoded.length < encoded.length) {
-        state.fullLink = `${base}#box=${plainEncoded}`;
-        state.link = state.fullLink;
-        state.photoOmitted = true;
-      }
-    }
+    state.link = state.fullLink;
     state.linkStamp = JSON.stringify(payload());
   } catch (err) {
     console.warn(err);
     state.link = null;
     state.fullLink = null;
-    state.linkShort = false;
   } finally {
     state.makingLink = false;
   }
   renderShare();
-  toast(
-    !state.link
-      ? "生成链接失败，请再试一次"
-      : state.linkShort
-        ? "短链接已生成"
-        : isLocal
-          ? "分享链接已生成"
-          : state.photoOmitted
-            ? "短链接没响应，已换成不带照片的直链"
-            : "短链接服务没响应，先用完整链接"
-  );
+  toast(!state.link ? "生成链接失败，请再试一次" : "完整链接已生成");
 }
 
 function renderShare() {
@@ -1177,7 +1108,7 @@ function renderShare() {
     b.type = "button";
     b.className = "wc-button wc-make";
     b.disabled = true;
-    b.textContent = "正在生成短链接…";
+    b.textContent = "正在生成链接…";
     wrap.appendChild(b);
     return;
   }
@@ -1249,21 +1180,7 @@ function renderShare() {
       });
       actions.appendChild(send);
     }
-    if (state.linkShort) {
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "wc-link";
-      toggle.textContent = "查看完整链接";
-      toggle.addEventListener("click", () => {
-        const full = input.value === state.link;
-        input.value = full ? state.fullLink : state.link;
-        open.href = input.value;
-        toggle.textContent = full ? "用短链接" : "查看完整链接";
-        input.focus();
-      });
-      actions.appendChild(toggle);
-    }
-    if (state.linkStamp !== JSON.stringify(payload()) || !state.linkShort) {
+    if (state.linkStamp !== JSON.stringify(payload())) {
       const remade = document.createElement("button");
       remade.type = "button";
       remade.className = "wc-link";
@@ -1271,24 +1188,41 @@ function renderShare() {
       remade.addEventListener("click", makeLink);
       actions.appendChild(remade);
     }
-    done.append(url, actions);
+    let photoRow = null;
+    if (state.design.photo) {
+      photoRow = document.createElement("label");
+      photoRow.className = "wc-share-toggle";
+      const photoBox = document.createElement("input");
+      photoBox.type = "checkbox";
+      photoBox.checked = !state.shareNoPhoto;
+      const photoText = document.createElement("span");
+      photoText.textContent = "把盒盖照片一起寄（链接会变长）";
+      photoRow.append(photoBox, photoText);
+      photoBox.addEventListener("change", () => {
+        state.shareNoPhoto = !photoBox.checked;
+        makeLink();
+      });
+    }
+    done.append(url);
+    if (photoRow) done.appendChild(photoRow);
+    done.appendChild(actions);
     const note = document.createElement("p");
     note.className = "wc-share-note";
-    if (state.photoOmitted) {
+    if (state.shareNoPhoto) {
       note.textContent =
-        "短链接服务没响应，这次先把盒盖照片去掉了，换成一条在国内也能直接打开的链接；网络好的时候点“重新生成”就能带上照片。";
+        "这是不带照片的完整链接，比较短；微信里粘贴后可以直接打开。盖上的照片不会随链接发送。";
+    } else if (state.photoOmitted) {
+      note.textContent =
+        "照片太大，这次没能放进链接，已经换成不带照片的版本；换一张小一点的照片再生成就能带上。";
     } else if (state.papersSwapped) {
       note.textContent = "自定义糖纸太大，这条链接里先用普通糖纸代替，愿望和糖果都还在。";
-    } else if (state.linkShort) {
-      note.textContent = "已经换成短链接，微信里可以直接粘贴；打开后会跳回这盒糖果。";
     } else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
-      note.textContent = "本地预览的链接只能在这台电脑打开；发布到 GitHub Pages 后才能换成短链接分享。";
+      note.textContent = "本地预览的链接只能在这台电脑打开；发布到 GitHub Pages 后才能分享。";
     } else if (state.fullLink && state.fullLink.length > 7800) {
-      note.textContent = "链接还是太长，微信里可能打不开；把盒盖照片删掉或换小一点，再点“重新生成”。";
+      note.textContent = "链接还是太长，微信里可能打不开；取消“把盒盖照片一起寄”再生成，会短很多。";
     } else {
-      note.textContent = state.design.photo
-        ? "短链接服务暂时没响应，这是完整链接；盖子上的照片已经压小，稍后点“重新生成”再试一次。"
-        : "短链接服务暂时没响应，这是完整链接，比较长；稍后点“重新生成”再试一次。";
+      note.textContent =
+        "这是带照片的完整链接，会很长；微信里粘贴后可以直接打开。想短一点，取消上面的“把盒盖照片一起寄”。";
     }
     done.appendChild(note);
     wrap.appendChild(done);

@@ -17,8 +17,9 @@ if (-not (Test-Path $es)) {
   tar -xzf $tgz -C $dir
 }
 
-& $es (Join-Path $root 'js\app.js') `
-  --bundle --minify --format=iife --target=es2019 `
-  --outfile=(Join-Path $root 'js\bundle.js') --log-level=warning
+$app = Join-Path $root 'js\app.js'
+$out = Join-Path $root 'js\bundle.js'
+& $es $app --bundle --minify --format=iife --target=es2019 "--outfile=$out" --log-level=warning
+if ($LASTEXITCODE -ne 0) { throw "esbuild failed" }
 
 Write-Output "bundle -> js/bundle.js"

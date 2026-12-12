@@ -549,6 +549,23 @@ html, body { background: #fff; }
 .wc-url { display: flex; gap: 6px; }
 .wc-url input { flex: 1; height: 38px; padding: 0 12px; font-size: 12.5px; }
 .wc-actions { display: flex; gap: 16px; }
+.wc-share-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -2px 0 0;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+}
+.wc-share-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--ink);
+}
 .wc-share-note { margin: 0; color: var(--soft); font-size: 12px; }
 
 .wc-candy-pick:focus-visible, .wc-add:focus-visible, .wc-paper:focus-visible, .wc-go:focus-visible, .wc-ribbon:focus-visible, .wc-chip:focus-visible, .wc-sticker:focus-visible, .wc-step-head:focus-visible, .wc-button:focus-visible, .wc-link:focus-visible, .wc-quiet:focus-visible, .wc-sound:focus-visible, .wc-fold:focus-visible, .wc-read-close:focus-visible {
