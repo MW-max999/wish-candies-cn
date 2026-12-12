@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261212d";
-import { stickerDataURL } from "./stickers.js?v=20261212d";
-import { Sound } from "./audio.js?v=20261212d";
-import { WishScene } from "./scene.js?v=20261212d";
+} from "./data.js?v=20261212e";
+import { stickerDataURL } from "./stickers.js?v=20261212e";
+import { Sound } from "./audio.js?v=20261212e";
+import { WishScene } from "./scene.js?v=20261212e";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -160,7 +160,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212d");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212e");
   return fflatePromise;
 }
 

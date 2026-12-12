@@ -41,20 +41,20 @@ npx serve .
 推送 `main` 后 GitHub Pages 会自动发布。每次改完前端文件，先运行：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/bump-version.ps1
+powershell -ExecutionPolicy Bypass -File tools/build.ps1 -Version 20261212f
 ```
 
-它会把 `styles.css`、`js/app.js` 以及模块 import 上的 `?v=` 换成新的时间戳，再提交推送。这样手机浏览器不会把新 HTML 和缓存里的旧脚本拼在一起。
+它会把 `styles.css`、`js/app.js`、模块 import 和 `js/bundle.js` 上的 `?v=` 换成新的版本号，并重新打包 `js/bundle.js`。然后提交 `index.html`、`js/` 与 `js/bundle.js` 再推送。这样手机浏览器不会把新 HTML 和缓存里的旧脚本拼在一起。
 
 ## 技术说明
 
-- 纯静态站点，无构建步骤、无外部运行时依赖。
-- [Three.js](https://threejs.org/) r160（`assets/vendor/three.module.min.js`，MIT License）。
+- 纯静态站点；源码用 esbuild 打包成单个 `js/bundle.js`（含 Three.js），避免手机端并发加载多个模块时被某个请求卡住。
+- [Three.js](https://threejs.org/) r160（MIT License）。
 - Canvas 动态生成纸条文字、贴纸、盒盖照片与缎带吊牌纹理。
 - Web Audio API 实时合成音效。
 - 分享状态先用 gzip 压缩、再以 Base64URL 编码在 `location.hash` 中，不依赖服务器；旧版未压缩链接仍可打开；浏览器没有原生解压接口时用内置的 fflate 解压。
-- 生成长链接后会调用 is.gd 换成短链接（仅发送这盒糖果的 URL），失败时回退到完整链接。
-- 静态资源带 `?v=` 版本号；部署前运行 `tools/bump-version.ps1` 并提交，避免手机上的旧 JS 与新页面混在一起。
+- 生成长链接后会调用 spoo.me 换成短链接（仅发送这盒糖果的 URL），它在国内通常比 is.gd 更容易打开；失败时回退到可直接粘贴的直链（照片可能被暂时去掉）。
+- 静态资源带 `?v=` 版本号；部署前运行 `tools/build.ps1 -Version <新版本号>` 重新打包并换版本，避免手机上的旧脚本与新页面混在一起。
 - 中文字体：Google Fonts 的 **Ma Shan Zheng**（SIL Open Font License 1.1），已本地打包。
 
 ## 目录结构
@@ -68,7 +68,8 @@ powershell -ExecutionPolicy Bypass -File tools/bump-version.ps1
 │   ├── scene.js          # Three.js 场景、糖果/盒子/桌面、布局与动画
 │   ├── data.js           # 糖纸、贴纸、填充、缎带、步骤数据
 │   ├── stickers.js       # Canvas 绘制的贴纸纹理
-│   └── audio.js          # Web Audio 音效
+│   ├── audio.js          # Web Audio 音效
+│   └── bundle.js         # 上面这些 + Three.js 的单文件打包（页面实际加载它）
 ├── assets/
 │   ├── papers/           # 16 种糖纸纹理与缩略图
 │   ├── table.webp        # 桌面木纹
