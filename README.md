@@ -36,14 +36,25 @@ npx serve .
 
 然后访问 <http://localhost:8123/>。
 
+## 部署
+
+推送 `main` 后 GitHub Pages 会自动发布。每次改完前端文件，先运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/bump-version.ps1
+```
+
+它会把 `styles.css`、`js/app.js` 以及模块 import 上的 `?v=` 换成新的时间戳，再提交推送。这样手机浏览器不会把新 HTML 和缓存里的旧脚本拼在一起。
+
 ## 技术说明
 
 - 纯静态站点，无构建步骤、无外部运行时依赖。
 - [Three.js](https://threejs.org/) r160（`assets/vendor/three.module.min.js`，MIT License）。
 - Canvas 动态生成纸条文字、贴纸、盒盖照片与缎带吊牌纹理。
 - Web Audio API 实时合成音效。
-- 分享状态先用 gzip 压缩、再以 Base64URL 编码在 `location.hash` 中，不依赖服务器；旧版未压缩链接仍可打开。
-- 生成长链接后会尝试调用 spoo.me 换成短链接（仅发送这盒糖果的 URL），失败时自动回退到完整链接。
+- 分享状态先用 gzip 压缩、再以 Base64URL 编码在 `location.hash` 中，不依赖服务器；旧版未压缩链接仍可打开；浏览器没有原生解压接口时用内置的 fflate 解压。
+- 生成长链接后会调用 is.gd 换成短链接（仅发送这盒糖果的 URL），失败时回退到完整链接。
+- 静态资源带 `?v=` 版本号；部署前运行 `tools/bump-version.ps1` 并提交，避免手机上的旧 JS 与新页面混在一起。
 - 中文字体：Google Fonts 的 **Ma Shan Zheng**（SIL Open Font License 1.1），已本地打包。
 
 ## 目录结构
