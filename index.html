@@ -14,7 +14,7 @@
     } catch (e) {}
   </script>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261212a">
 </head>
 <body>
   <main class="wc" id="app">
@@ -173,6 +173,24 @@
     </form>
   </div>
 
-  <script type="module" src="js/app.js"></script>
+  <script>
+    // A phone can keep an old js/app.js (or fail to fetch it) while this newer
+    // HTML shows the passcode gate, which leaves the 打开 button dead. If the
+    // module never boots, reload once with a fresh query so HTML and its
+    // versioned scripts come from the same deployment.
+    (function () {
+      var fresh = new URL(location.href).searchParams.has("fresh");
+      window.addEventListener("load", function () {
+        setTimeout(function () {
+          if (window.__wcBooted || fresh) return;
+          var url = new URL(location.href);
+          url.searchParams.set("fresh", Date.now().toString(36));
+          location.replace(url.toString());
+        }, 8000);
+      });
+    })();
+  </script>
+
+  <script type="module" src="js/app.js?v=20261212a"></script>
 </body>
 </html>

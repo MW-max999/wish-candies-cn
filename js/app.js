@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js";
-import { stickerDataURL } from "./stickers.js";
-import { Sound } from "./audio.js";
-import { WishScene } from "./scene.js";
+} from "./data.js?v=20261212a";
+import { stickerDataURL } from "./stickers.js?v=20261212a";
+import { Sound } from "./audio.js?v=20261212a";
+import { WishScene } from "./scene.js?v=20261212a";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -160,7 +160,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212a");
   return fflatePromise;
 }
 
@@ -1616,5 +1616,7 @@ function updateSoundButton() {
   b.querySelector(".wc-sound-wave").style.display = sound.enabled ? "" : "none";
   b.querySelector(".wc-sound-off").style.display = sound.enabled ? "none" : "";
 }
+
+window.__wcBooted = true;
 
 init();
