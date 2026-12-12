@@ -186,25 +186,27 @@ export class WishScene {
     this.scene.add(rim);
 
     this.shadowTex = contactShadowTexture();
-    this.buildTable();
-    this.buildSlip();
-    this.buildSheet();
-    this.buildCandy();
-    this.buildBox();
-    this.buildTools();
-
-    this.loadAssets().then(() => {
-      this.ready = true;
-      this.onReady();
-      this.resize();
-      this.renderer.setAnimationLoop(() => this.tick());
-    }).catch((err) => {
+    try {
+      this.buildTable();
+      this.buildSlip();
+      this.buildSheet();
+      this.buildCandy();
+      this.buildBox();
+      this.buildTools();
+    } catch (err) {
       console.error(err);
-      this.ready = true;
-      this.onReady();
-      this.resize();
-      this.renderer.setAnimationLoop(() => this.tick());
-    });
+      this.onFail(err);
+      return;
+    }
+
+    // Start drawing before the textures arrive, so a slow or stalled image
+    // never leaves a phone with an empty stage. Textures are swapped in as
+    // they load.
+    this.ready = true;
+    this.resize();
+    this.onReady();
+    this.renderer.setAnimationLoop(() => this.tick());
+    this.loadAssets().catch((err) => console.warn(err));
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.container);
@@ -217,42 +219,65 @@ export class WishScene {
     this.container.addEventListener("pointerleave", (e) => {
       if (!this.pointerDown) this.container.dataset.over = "";
     });
+    this.renderer.domElement.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.onFail(new Error("WebGL context lost"));
+    });
   }
 
   async loadAssets() {
     const loader = new THREE.TextureLoader();
     const aniso = this.renderer.capabilities.getMaxAnisotropy();
-    const load = async (url, srgb = true) => {
-      const tex = await loader.loadAsync(url);
-      tex.anisotropy = aniso;
-      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    };
+    // Never let one slow image keep the whole scene off the screen.
+    const load = (url, srgb = true) =>
+      new Promise((resolve) => {
+        let done = false;
+        const finish = (tex) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (tex) {
+            tex.anisotropy = aniso;
+            if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+          }
+          resolve(tex || null);
+        };
+        const timer = setTimeout(() => finish(null), 12000);
+        loader.load(url, (tex) => finish(tex), undefined, () => finish(null));
+      });
+
     const [table, grain] = await Promise.all([
       load("assets/table.webp"),
       load("assets/paper-grain.webp", false),
     ]);
-    table.wrapS = table.wrapT = THREE.ClampToEdgeWrapping;
-    table.repeat.set(1, 1);
-    table.center.set(0.5, 0.5);
-    table.rotation = Math.PI / 2;
-    this.textures.table = table;
-    this.textures.grain = grain;
-    this.tableMesh.material.map = table;
-    this.tableMesh.material.needsUpdate = true;
+    if (table) {
+      table.wrapS = table.wrapT = THREE.ClampToEdgeWrapping;
+      table.repeat.set(1, 1);
+      table.center.set(0.5, 0.5);
+      table.rotation = Math.PI / 2;
+      this.textures.table = table;
+      this.tableMesh.material.map = table;
+      this.tableMesh.material.needsUpdate = true;
+    }
+    if (grain) this.textures.grain = grain;
 
-    const entries = await Promise.all(PAPERS.map(async (p) => [p.key, await load(`assets/papers/${p.key}.webp`)]));
-    for (const [key, tex] of entries) this.paperTextures[key] = tex;
+    const entries = await Promise.all(
+      PAPERS.map(async (p) => [p.key, await load(`assets/papers/${p.key}.webp`)])
+    );
+    for (const [key, tex] of entries) if (tex) this.paperTextures[key] = tex;
     for (const p of PAPERS) this.backTextures[p.key] = this.makeBackTexture(p);
 
-    this.sheetFrontMat.map = this.paperTextures[this.paperKey];
-    this.sheetFrontMat.needsUpdate = true;
-    this.candyMat.map = this.paperTextures[this.paperKey];
-    this.candyMat.needsUpdate = true;
-    this.lidTopMat.map = this.paperTextures[this.design?.lid || "bubblegum"];
-    this.lidTopMat.needsUpdate = true;
-    this.drawSlip(this.currentWish || "");
+    const sheetPaper = this.paperTextures[this.paperKey];
+    if (sheetPaper) {
+      this.sheetFrontMat.map = sheetPaper;
+      this.sheetFrontMat.color.set(0xffffff);
+      this.sheetFrontMat.needsUpdate = true;
+      this.candyMat.map = sheetPaper;
+      this.candyMat.color.set(0xffffff);
+      this.candyMat.needsUpdate = true;
+    }
     this.updateLidTextures();
+    this.drawSlip(this.currentWish || "");
     if (this.state) this.setState(this.state);
   }
 
@@ -493,7 +518,7 @@ export class WishScene {
     this.scene.add(this.sheet);
 
     this.sheetFrontMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: paperOf(this.paperKey).base,
       roughness: 0.94,
       metalness: 0,
       side: THREE.DoubleSide,
@@ -547,7 +572,7 @@ export class WishScene {
     };
     this.candyUniforms = candyUniforms;
     this.candyMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: paperOf(this.paperKey).base,
       roughness: 0.9,
       metalness: 0,
       side: THREE.DoubleSide,
@@ -1506,8 +1531,10 @@ export class WishScene {
         this.backTextures[key] = this.makeBackTexture({ back: "#fbf6ee", print: false, card: "#e8e4da" });
         if (this.paperKey === key) {
           this.sheetFrontMat.map = tex;
+          this.sheetFrontMat.color.set(0xffffff);
           this.sheetFrontMat.needsUpdate = true;
           this.candyMat.map = tex;
+          this.candyMat.color.set(0xffffff);
           this.candyMat.needsUpdate = true;
         }
         resolve(tex);
@@ -1528,12 +1555,12 @@ export class WishScene {
     if (candy.paper !== this.paperKey) {
       this.paperKey = candy.paper;
       const tex = this.paperTextures[this.paperKey];
-      if (tex) {
-        this.sheetFrontMat.map = tex;
-        this.sheetFrontMat.needsUpdate = true;
-        this.candyMat.map = tex;
-        this.candyMat.needsUpdate = true;
-      }
+      this.sheetFrontMat.map = tex || null;
+      this.sheetFrontMat.color.set(tex ? 0xffffff : paperOf(this.paperKey).base);
+      this.sheetFrontMat.needsUpdate = true;
+      this.candyMat.map = tex || null;
+      this.candyMat.color.set(tex ? 0xffffff : paperOf(this.paperKey).base);
+      this.candyMat.needsUpdate = true;
     }
     if (candy.sticker !== this.stickerKey) this.setCandySticker(candy.sticker);
     if (candy.wish !== this.currentWish) this.setWish(candy.wish || "");
@@ -1735,6 +1762,7 @@ export class WishScene {
       const targetMap = this.sheetFlip ? this.backTextures[this.paperKey] : this.paperTextures[this.paperKey];
       if (targetMap && this.sheetFrontMat.map !== targetMap) {
         this.sheetFrontMat.map = targetMap;
+        this.sheetFrontMat.color.set(0xffffff);
         this.sheetFrontMat.needsUpdate = true;
       }
     }

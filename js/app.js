@@ -81,7 +81,12 @@ const scene = new WishScene(stage, {
     syncScene();
   },
   onFail: () => {
-    stage.innerHTML = '<p class="wc-fail">这个页面需要 WebGL，你的浏览器没能启动它。</p>';
+    const loading = $("#stageLoading");
+    if (loading) loading.remove();
+    stage.innerHTML =
+      '<div class="wc-fail"><p>3D 场景没能启动。换一个浏览器（Safari 或 Chrome）再打开试试，或者点下面重试。</p><button type="button">重试</button></div>';
+    const retry = stage.querySelector("button");
+    if (retry) retry.addEventListener("click", () => location.reload());
   },
   onCandyPick: (index) => {
     if (state.mode === "box") openRead(index);
@@ -138,8 +143,15 @@ function decodeBase64Url(text) {
 }
 
 /* Links are gzip-compressed before base64, which keeps them a lot shorter.
-   Old links (plain base64 JSON) still open, and browsers without
-   CompressionStream fall back to the old format. */
+   Native CompressionStream is used when the browser has it; fflate covers
+   older WebKit and in-app browsers, which would otherwise fail to open a
+   shared box at all. Old links (plain base64 JSON) still open. */
+let fflatePromise = null;
+function loadFflate() {
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js");
+  return fflatePromise;
+}
+
 async function encodePayload(data) {
   const json = JSON.stringify(data);
   if (typeof CompressionStream === "function") {
@@ -151,15 +163,29 @@ async function encodePayload(data) {
       console.warn(err);
     }
   }
+  try {
+    const { gzipSync } = await loadFflate();
+    return "z" + bytesToBase64Url(gzipSync(new TextEncoder().encode(json)));
+  } catch (err) {
+    console.warn(err);
+  }
   return "j" + encodeBase64Url(json);
 }
 
 async function decodePayload(text) {
   if (text[0] === "z") {
     const bytes = base64UrlToBytes(text.slice(1));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-    const buf = await new Response(stream).arrayBuffer();
-    return JSON.parse(new TextDecoder().decode(buf));
+    if (typeof DecompressionStream === "function") {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+        const buf = await new Response(stream).arrayBuffer();
+        return JSON.parse(new TextDecoder().decode(buf));
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+    const { gunzipSync } = await loadFflate();
+    return JSON.parse(new TextDecoder().decode(gunzipSync(bytes)));
   }
   if (text[0] === "j") return JSON.parse(decodeBase64Url(text.slice(1)));
   return JSON.parse(decodeBase64Url(text));

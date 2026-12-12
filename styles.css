@@ -57,6 +57,51 @@ html, body { background: #fff; }
   margin-top: 8px;
 }
 
+.wc-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: rgba(23, 23, 27, 0.42);
+  font-family: var(--wc-hand);
+  font-size: 19px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+.wc[data-ready] .wc-loading { opacity: 0; }
+
+.wc-fail {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px;
+  text-align: center;
+}
+.wc-fail p {
+  max-width: 20em;
+  margin: 0;
+  color: rgba(23, 23, 27, 0.58);
+  font-size: 14px;
+  line-height: 1.75;
+}
+.wc-fail button {
+  height: 38px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .wc .wc-stage {
   position: absolute;
   inset: 0;
