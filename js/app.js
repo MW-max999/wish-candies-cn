@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261212f";
-import { stickerDataURL } from "./stickers.js?v=20261212f";
-import { Sound } from "./audio.js?v=20261212f";
-import { WishScene } from "./scene.js?v=20261212f";
+} from "./data.js?v=20261213a";
+import { stickerDataURL } from "./stickers.js?v=20261213a";
+import { Sound } from "./audio.js?v=20261213a";
+import { WishScene } from "./scene.js?v=20261213a";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -159,7 +159,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261212f");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261213a");
   return fflatePromise;
 }
 
@@ -560,7 +560,7 @@ function advanceStep() {
   renderAll();
 }
 
-const HAND_DURATION = { pinch: 1.1, crimp: 2.2, cut: 3.4 };
+const HAND_DURATION = { pinch: 1.1, crimp: 2.2, cut: 2.0 };
 
 function completeHand() {
   if (state.completing) return;

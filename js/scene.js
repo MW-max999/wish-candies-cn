@@ -1,6 +1,6 @@
-import * as THREE from "../assets/vendor/three.module.min.js?v=20261212f";
-import { PAPERS, LID_PAPERS, paperOf, stickerOf, fillerOf, ribbonOf, STEPS, stepIndex, FILLERS } from "./data.js?v=20261212f";
-import { stickerCanvas } from "./stickers.js?v=20261212f";
+import * as THREE from "../assets/vendor/three.module.min.js?v=20261213a";
+import { PAPERS, LID_PAPERS, paperOf, stickerOf, fillerOf, ribbonOf, STEPS, stepIndex, FILLERS } from "./data.js?v=20261213a";
+import { stickerCanvas } from "./stickers.js?v=20261213a";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smoothstep = (a, b, x) => {
@@ -1334,7 +1334,12 @@ export class WishScene {
     // pinking shears: narrow mint blades standing up-outward with green loops at the table,
     // built from the reference tool's proportions and tilted by its own basis
     const shears = new THREE.Group();
-    const mint = new THREE.MeshStandardMaterial({ color: 0xa5ded5, roughness: 0.34, metalness: 0.12 });
+    const mint = new THREE.MeshStandardMaterial({
+      color: 0xa5ded5,
+      roughness: 0.34,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+    });
     const loopGreen = new THREE.MeshStandardMaterial({ color: 0x8fc94d, roughness: 0.42, metalness: 0.04 });
     const screwSteel = new THREE.MeshStandardMaterial({ color: 0xc9d6d4, roughness: 0.34, metalness: 0.45 });
     const bladeGeo = (() => {
@@ -1366,7 +1371,7 @@ export class WishScene {
     const loop = (cx, cy, rx, ry, tilt) => {
       const g = new THREE.Group();
       g.position.set(cx, cy, 0);
-      const tube = (rx + ry) * 0.11;
+      const tube = (rx + ry) * 0.13;
       const m = new THREE.Mesh(new THREE.TorusGeometry((rx + ry) / 2 - tube, tube, 12, 40), loopGreen);
       m.scale.set(rx / ry, 1, 1);
       m.rotation.z = tilt;
@@ -1388,7 +1393,7 @@ export class WishScene {
       blade.scale.x = sign;
       blade.position.z = sign * 0.035;
       g.add(blade);
-      g.add(loop(sign > 0 ? -0.55 : 0.47, sign > 0 ? -1.28 : -1.16, sign > 0 ? 0.3 : 0.24, sign > 0 ? 0.37 : 0.255, sign > 0 ? 0.38 : 0));
+      g.add(loop(sign > 0 ? -0.55 : 0.47, sign > 0 ? -1.28 : -1.16, sign > 0 ? 0.33 : 0.26, sign > 0 ? 0.4 : 0.28, sign > 0 ? 0.38 : 0));
       return g;
     };
     const armA = arm(1);
@@ -1408,7 +1413,7 @@ export class WishScene {
     );
     shears.userData.baseQ = baseQ;
     shears.userData.flipQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI).multiply(baseQ);
-    shears.position.set(CANDY.half - CANDY.depth / 2, 1.37, 0);
+    shears.position.set(CANDY.half - CANDY.depth / 2, 1.02, 0);
     shears.quaternion.copy(baseQ);
     shears.userData.baseScale = 1;
     shears.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -1854,13 +1859,13 @@ export class WishScene {
       const open = 0.05 + 0.2 * (0.5 + 0.5 * Math.sin(tt * 3 * TAU));
       const arms = shears.userData.arms;
       if (arms) {
-        arms[0].rotation.y = open;
-        arms[1].rotation.y = -open;
+        arms[0].rotation.z = open;
+        arms[1].rotation.z = -open;
       }
       const gx = CANDY.half - CANDY.depth / 2;
       // the blades travel the length of the sealed end, +z down to -z
       const tipZ = CANDY_CUT_Z - 2 * CANDY_CUT_Z * tt;
-      shears.position.set((side ? 1 : -1) * gx, 1.37, tipZ);
+      shears.position.set((side ? 1 : -1) * gx, 1.02, tipZ);
       shears.quaternion.copy(side ? shears.userData.baseQ : shears.userData.flipQ);
     }
 
