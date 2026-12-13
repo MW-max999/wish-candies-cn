@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261213b";
-import { stickerDataURL } from "./stickers.js?v=20261213b";
-import { Sound } from "./audio.js?v=20261213b";
-import { WishScene } from "./scene.js?v=20261213b";
+} from "./data.js?v=20261213d";
+import { stickerDataURL } from "./stickers.js?v=20261213d";
+import { Sound } from "./audio.js?v=20261213d";
+import { WishScene } from "./scene.js?v=20261213d";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -111,7 +111,7 @@ const scene = new WishScene(stage, {
 /* ---------- URL state ---------- */
 /* Browsers and chat apps give up on huge URLs, so the whole share link stays
    under this even when the lid photo and custom papers are included. */
-const SHARE_URL_MAX = 4800;
+const SHARE_URL_MAX = 2800;
 const PHOTO_TIERS = [
   [240, 0.5],
   [220, 0.48],
@@ -122,6 +122,8 @@ const PHOTO_TIERS = [
   [130, 0.33],
   [115, 0.3],
   [100, 0.28],
+  [90, 0.25],
+  [82, 0.22],
 ];
 const PAPER_TIERS = [
   [300, 0.66],
@@ -158,7 +160,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261213b");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261213d");
   return fflatePromise;
 }
 
@@ -1427,20 +1429,32 @@ async function init() {
 
   $("#addAnother").addEventListener("click", addCandy);
   $("#addAnotherTop").addEventListener("click", addCandy);
-  $("#toInput").addEventListener("input", (e) => {
-    state.design.to = cleanName(e.target.value, LIMITS.to);
-    e.target.value = state.design.to;
-    scene.setDesign(state.design);
-    updateDesignNote();
-    renderShare();
-  });
-  $("#fromInput").addEventListener("input", (e) => {
-    state.design.from = cleanName(e.target.value, LIMITS.from);
-    e.target.value = state.design.from;
-    scene.setDesign(state.design);
-    updateDesignNote();
-    renderShare();
-  });
+  const bindName = (el, key) => {
+    let composing = false;
+    const apply = () => {
+      const clean = cleanName(el.value, LIMITS[key]);
+      state.design[key] = clean;
+      if (el.value !== clean) el.value = clean;
+      scene.setDesign(state.design);
+      updateDesignNote();
+      renderShare();
+    };
+    el.addEventListener("compositionstart", () => {
+      composing = true;
+    });
+    el.addEventListener("compositionend", () => {
+      composing = false;
+      apply();
+    });
+    el.addEventListener("input", (e) => {
+      // Never rewrite the field while a Chinese/Japanese/Korean IME is
+      // composing, or the pinyin buffer turns into garbled text.
+      if (composing || e.isComposing) return;
+      apply();
+    });
+  };
+  bindName($("#toInput"), "to");
+  bindName($("#fromInput"), "from");
 
   $("#finishForMe").addEventListener("click", autoFinish);
 
