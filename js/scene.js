@@ -1,6 +1,6 @@
-import * as THREE from "../assets/vendor/three.module.min.js?v=20261213a";
-import { PAPERS, LID_PAPERS, paperOf, stickerOf, fillerOf, ribbonOf, STEPS, stepIndex, FILLERS } from "./data.js?v=20261213a";
-import { stickerCanvas } from "./stickers.js?v=20261213a";
+import * as THREE from "../assets/vendor/three.module.min.js?v=20261213b";
+import { PAPERS, LID_PAPERS, paperOf, stickerOf, fillerOf, ribbonOf, STEPS, stepIndex, FILLERS } from "./data.js?v=20261213b";
+import { stickerCanvas } from "./stickers.js?v=20261213b";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smoothstep = (a, b, x) => {

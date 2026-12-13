@@ -2,10 +2,10 @@ import {
   PAPERS, LID_PAPERS, STICKERS, FILLERS, RIBBONS, STEPS, STEP_KEYS, MAX_CANDIES,
   LIMITS, DEFAULT_DESIGN, makeCandy, paperOf, stickerOf, fillerOf, ribbonOf,
   stepIndex, cleanWish, cleanName, normalizeDesign,
-} from "./data.js?v=20261213a";
-import { stickerDataURL } from "./stickers.js?v=20261213a";
-import { Sound } from "./audio.js?v=20261213a";
-import { WishScene } from "./scene.js?v=20261213a";
+} from "./data.js?v=20261213b";
+import { stickerDataURL } from "./stickers.js?v=20261213b";
+import { Sound } from "./audio.js?v=20261213b";
+import { WishScene } from "./scene.js?v=20261213b";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const app = $("#app");
@@ -43,7 +43,6 @@ const state = {
   linkStamp: null,
   photoOmitted: false,
   papersSwapped: false,
-  shareNoPhoto: true,
   ownPapers: [],
   readIndex: -1,
   draftWish: "",
@@ -159,7 +158,7 @@ function decodeBase64Url(text) {
    shared box at all. Old links (plain base64 JSON) still open. */
 let fflatePromise = null;
 function loadFflate() {
-  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261213a");
+  if (!fflatePromise) fflatePromise = import("../assets/vendor/fflate.js?v=20261213b");
   return fflatePromise;
 }
 
@@ -1051,7 +1050,7 @@ async function makeLink() {
     const base = location.origin + location.pathname;
     const budget = SHARE_URL_MAX - base.length - 5; // room for "#box="
     const data = payload();
-    const photo = state.shareNoPhoto ? "" : data.photo;
+    const photo = data.photo;
     // measure the box first, then give the photo whatever room is left
     delete data.photo;
 
@@ -1188,30 +1187,10 @@ function renderShare() {
       remade.addEventListener("click", makeLink);
       actions.appendChild(remade);
     }
-    let photoRow = null;
-    if (state.design.photo) {
-      photoRow = document.createElement("label");
-      photoRow.className = "wc-share-toggle";
-      const photoBox = document.createElement("input");
-      photoBox.type = "checkbox";
-      photoBox.checked = !state.shareNoPhoto;
-      const photoText = document.createElement("span");
-      photoText.textContent = "把盒盖照片一起寄（链接会变长）";
-      photoRow.append(photoBox, photoText);
-      photoBox.addEventListener("change", () => {
-        state.shareNoPhoto = !photoBox.checked;
-        makeLink();
-      });
-    }
-    done.append(url);
-    if (photoRow) done.appendChild(photoRow);
-    done.appendChild(actions);
+    done.append(url, actions);
     const note = document.createElement("p");
     note.className = "wc-share-note";
-    if (state.shareNoPhoto) {
-      note.textContent =
-        "这是不带照片的完整链接，比较短；微信里粘贴后可以直接打开。盖上的照片不会随链接发送。";
-    } else if (state.photoOmitted) {
+    if (state.photoOmitted) {
       note.textContent =
         "照片太大，这次没能放进链接，已经换成不带照片的版本；换一张小一点的照片再生成就能带上。";
     } else if (state.papersSwapped) {
@@ -1219,10 +1198,11 @@ function renderShare() {
     } else if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
       note.textContent = "本地预览的链接只能在这台电脑打开；发布到 GitHub Pages 后才能分享。";
     } else if (state.fullLink && state.fullLink.length > 7800) {
-      note.textContent = "链接还是太长，微信里可能打不开；取消“把盒盖照片一起寄”再生成，会短很多。";
+      note.textContent = "链接还是太长，微信里可能打不开；换一张小一点的照片再生成试试。";
+    } else if (state.design.photo) {
+      note.textContent = "这是带照片的完整链接，会比较长；微信里粘贴后可以直接打开。";
     } else {
-      note.textContent =
-        "这是带照片的完整链接，会很长；微信里粘贴后可以直接打开。想短一点，取消上面的“把盒盖照片一起寄”。";
+      note.textContent = "这是完整链接；微信里粘贴后可以直接打开。";
     }
     done.appendChild(note);
     wrap.appendChild(done);
